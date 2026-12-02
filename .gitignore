@@ -1,0 +1,9 @@
+node_modules/
+.output/
+.wxt/
+*.zip
+.env*
+.DS_Store
+public/third-party-licenses.txt
+.idea/
+.vscode/

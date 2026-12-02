@@ -1,0 +1,171 @@
+/* Source lines stay in the page so GitHub's comment UI keeps working; only their code is hidden. */
+table[data-mdr="on"] tr[data-mdr-src] {
+  height: auto !important;
+  background: transparent !important;
+}
+/* GitHub draws its line-selection marker with a pseudo-element on the cell. */
+table[data-mdr="on"] tr[data-mdr-src] > td::before,
+table[data-mdr="on"] tr[data-mdr-src] > td::after {
+  display: none !important;
+}
+table[data-mdr="on"] tr[data-mdr-src]:not(:has([data-inline-markers])) {
+  display: none !important;
+}
+table[data-mdr="on"] tr[data-mdr-src] > td {
+  padding: 0 !important;
+  height: 0 !important;
+  line-height: 0 !important;
+  font-size: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+  overflow: visible !important;
+}
+table[data-mdr="on"] tr[data-mdr-src] > td > :not([data-inline-markers]),
+table[data-mdr="on"] tr[data-mdr-src] code {
+  display: none !important;
+}
+table[data-mdr="on"] tr[data-mdr-src] [data-inline-markers] {
+  box-sizing: border-box;
+  width: var(--mdr-width, auto);
+  max-width: 1020px;
+  margin-left: var(--mdr-shift, 0px);
+  padding: 4px 0 12px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* GitHub pulls the thread box left of the code column; keep it flush with the rendered text. */
+table[data-mdr="on"] tr[data-mdr-src] [data-inline-markers] > * {
+  margin-left: 0 !important;
+}
+
+table:not([data-mdr="on"]) tr[data-mdr-block] {
+  display: none;
+}
+tr[data-mdr-block] > td {
+  position: relative;
+  padding: 6px 32px 6px 104px;
+  white-space: normal;
+}
+tr[data-mdr-block][data-mdr-kind="heading"] > td {
+  padding-top: 20px;
+}
+tr[data-mdr-block][data-mdr-kind="item"] > td {
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+tr[data-mdr-block][data-mdr-changed] > td {
+  background: var(--diffBlob-additionLine-bgColor, var(--diffBlob-addition-bgColor-line, #dafbe1));
+}
+tr[data-mdr-block][data-mdr-changed] > td::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 76px;
+  background: var(--diffBlob-additionNum-bgColor, var(--diffBlob-addition-bgColor-num, #aceebb));
+}
+/* Selected source lines are hidden, so show the selection on the block rendered from them. */
+table[data-mdr="on"] tr[data-mdr-block]:has(+ tr[data-mdr-src][data-row-selected="true"]) > td {
+  background: var(--bgColor-attention-muted, rgba(187, 128, 9, 0.15));
+}
+tr[data-mdr-block] .markdown-body {
+  max-width: 980px;
+}
+tr[data-mdr-block] .markdown-body .mdr-front-matter td {
+  white-space: pre-wrap;
+}
+tr[data-mdr-block] [data-mdr-slug] {
+  scroll-margin-top: 150px;
+}
+
+.mdr-num {
+  position: absolute;
+  left: 0;
+  top: 6px;
+  width: 74px;
+  text-align: right;
+  font:
+    12px/24px ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  color: var(--fgColor-muted, #59636e);
+  white-space: nowrap;
+  user-select: none;
+}
+.mdr-add {
+  position: absolute;
+  left: 78px;
+  top: 7px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: var(--bgColor-accent-emphasis, #0969da);
+  color: #fff;
+  cursor: pointer;
+}
+tr[data-mdr-block]:hover .mdr-add,
+.mdr-add:focus-visible {
+  display: inline-flex;
+}
+tr[data-mdr-block][data-mdr-kind="heading"] .mdr-num {
+  top: 24px;
+}
+tr[data-mdr-block][data-mdr-kind="heading"] .mdr-add {
+  top: 25px;
+}
+tr[data-mdr-block][data-mdr-kind="item"] .mdr-num {
+  top: 2px;
+}
+tr[data-mdr-block][data-mdr-kind="item"] .mdr-add {
+  top: 3px;
+}
+
+.mdr-diagram {
+  overflow-x: auto;
+  padding: 8px 0;
+}
+.mdr-diagram svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.mdr-toggle {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--borderColor-default, #d1d9e0);
+  border-radius: 6px;
+  background: var(--bgColor-muted, #f6f8fa);
+  color: var(--fgColor-default, #1f2328);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.mdr-toggle[aria-pressed="true"] {
+  border-color: var(--borderColor-emphasis, #818b98);
+  background: var(--bgColor-default, #fff);
+  font-weight: 600;
+}
+
+/* Settings from the popup, reflected as attributes on the root element. */
+html[data-mdr-changes="off"] tr[data-mdr-block][data-mdr-changed] > td {
+  background: transparent;
+}
+html[data-mdr-changes="off"] tr[data-mdr-block][data-mdr-changed] > td::before {
+  display: none;
+}
+html[data-mdr-changes="off"]
+  table[data-mdr="on"]
+  tr[data-mdr-deleted]:not(:has([data-inline-markers])) {
+  display: none;
+}
+html[data-mdr-numbers="off"] .mdr-num {
+  display: none;
+}

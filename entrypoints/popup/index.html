@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Rendered Markdown Diff</title>
+    <meta name="manifest.default_title" content="Rendered Markdown Diff settings" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Rendered Markdown Diff</h1>
+
+      <fieldset>
+        <legend>Open Markdown files as</legend>
+        <div class="segmented">
+          <label
+            ><input type="radio" name="defaultView" value="rendered" /><span>Rendered</span></label
+          >
+          <label><input type="radio" name="defaultView" value="source" /><span>Source</span></label>
+        </div>
+      </fieldset>
+
+      <label class="option">
+        <input type="checkbox" name="showChanges" />
+        <span>
+          Show changes
+          <small>Mark added lines and keep deleted lines visible</small>
+        </span>
+      </label>
+      <label class="option">
+        <input type="checkbox" name="showLineNumbers" />
+        <span>Show line numbers</span>
+      </label>
+      <label class="option">
+        <input type="checkbox" name="renderMermaid" />
+        <span>Render Mermaid diagrams</span>
+      </label>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

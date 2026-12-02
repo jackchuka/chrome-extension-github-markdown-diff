@@ -1,0 +1,116 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Diff fixture</title>
+    <style>
+      body {
+        margin: 0;
+        font-family: sans-serif;
+        background: #fff;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+      }
+      td {
+        height: 24px;
+        line-height: 24px;
+      }
+    </style>
+  </head>
+  <body>
+    <script type="application/json">
+      { "headOid": "0123456789abcdef0123456789abcdef01234567" }
+    </script>
+    <div id="diff-fixture">
+      <div class="header">
+        <span>docs/guide.md</span>
+        <ul aria-label="File view">
+          <li><button type="button">Source</button></li>
+        </ul>
+      </div>
+      <table aria-label="Diff for: docs/guide.md">
+        <colgroup>
+          <col width="44" />
+          <col width="44" />
+          <col />
+        </colgroup>
+        <tbody></tbody>
+      </table>
+    </div>
+    <script>
+      // Stands in for the parts of the pull request diff the extension relies on:
+      // one row per source line, line numbers that select a range with shift-click,
+      // a comment button that appears on hover, and a comment form that opens
+      // inside the line's own cell.
+      const source = [
+        "# Guide",
+        "",
+        "Read the [setup notes](setup.md) first.",
+        "",
+        "![Overview](images/overview.png)",
+        "",
+        "- first item",
+        "- second item",
+        "",
+        "```mermaid",
+        "flowchart LR",
+        "  a[Write] --> b[Review]",
+        "```",
+        "",
+        "```ts",
+        "const answer = 42;",
+        "```",
+      ];
+      let selection = null;
+      const tbody = document.querySelector("tbody");
+      const hunk = document.createElement("tr");
+      hunk.innerHTML =
+        '<td colspan="3" data-diff-cell="hunk">@@ -0,0 +1,' + source.length + " @@</td>";
+      tbody.append(hunk);
+      source.forEach((text, index) => {
+        const number = index + 1;
+        const row = document.createElement("tr");
+        row.innerHTML =
+          '<td data-diff-cell="empty" data-diff-side="left"></td>' +
+          '<td data-diff-cell="line-number" data-diff-side="right">' +
+          number +
+          "</td>" +
+          '<td data-diff-cell="text" data-diff-side="right" data-line-number="' +
+          number +
+          '"><code data-diff-type="addition"><div data-diff-text-inner="true"></div></code></td>';
+        const inner = row.querySelector("[data-diff-text-inner]");
+        if (text.startsWith("const ")) {
+          inner.innerHTML =
+            '<span class="pl-k">const</span> answer = <span class="pl-c1">42</span>;';
+        } else {
+          inner.textContent = text;
+        }
+        row.querySelector('td[data-diff-cell="line-number"]').addEventListener("click", (event) => {
+          selection = event.shiftKey && selection ? [selection[0], number] : [number, number];
+        });
+        const cell = row.querySelector('td[data-diff-cell="text"]');
+        cell.addEventListener("mouseover", () => {
+          if (cell.querySelector("button")) return;
+          const button = document.createElement("button");
+          button.type = "button";
+          button.setAttribute("aria-label", "Add comment");
+          button.addEventListener("click", () => {
+            const ranged = selection && selection[1] === number && selection[0] !== number;
+            const label = ranged
+              ? "Comment on lines " + selection[0] + " to " + number
+              : "Comment on line " + number;
+            const markers = document.createElement("div");
+            markers.setAttribute("data-inline-markers", "true");
+            markers.innerHTML = '<textarea aria-label="' + label + '"></textarea>';
+            cell.append(markers);
+          });
+          cell.append(button);
+        });
+        tbody.append(row);
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,165 @@
+/**
+ * Everything that knows how GitHub lays out a pull request diff lives here.
+ * When GitHub changes its markup, this is the file to fix.
+ */
+
+export const TABLE = 'table[aria-label^="Diff for:"]';
+const MARKDOWN_FILE = /\.(md|mdx|markdown)$/i;
+
+export interface Segment {
+  rows: HTMLTableRowElement[];
+  lines: string[];
+}
+
+export function markdownTables(
+  root: ParentNode = document,
+): { table: HTMLTableElement; path: string }[] {
+  const found: { table: HTMLTableElement; path: string }[] = [];
+  for (const table of root.querySelectorAll<HTMLTableElement>(TABLE)) {
+    const path = (table.getAttribute("aria-label") ?? "").replace(/^Diff for:\s*/, "");
+    if (MARKDOWN_FILE.test(path) && table.tBodies[0]) found.push({ table, path });
+  }
+  return found;
+}
+
+/** The cell holding the new version of a line, in both unified and split layouts. */
+export function textCell(row: Element): HTMLTableCellElement | null {
+  return row.querySelector<HTMLTableCellElement>(
+    ':scope > td[data-diff-cell="text"][data-diff-side="right"]',
+  );
+}
+
+function lineContent(row: Element): Element | null {
+  return textCell(row)?.querySelector("[data-diff-text-inner]") ?? null;
+}
+
+export function lineText(row: Element): string | null {
+  return lineContent(row)?.textContent ?? null;
+}
+
+export function lineNumber(row: Element): string {
+  return textCell(row)?.dataset.lineNumber ?? "";
+}
+
+export function isAddition(row: Element): boolean {
+  return textCell(row)?.querySelector('code[data-diff-type="addition"]') != null;
+}
+
+/** GitHub's own syntax-highlighted nodes for a line, cloned so they can be reused. */
+export function highlightedNodes(row: Element): Node[] {
+  return [...(lineContent(row)?.childNodes ?? [])].map((node) => node.cloneNode(true));
+}
+
+export function hasHighlight(row: Element): boolean {
+  return lineContent(row)?.querySelector('[class^="pl-"]') != null;
+}
+
+/**
+ * Groups the rows that carry the new version of the file into runs of
+ * consecutive lines. Hunk headers split runs; deleted lines are skipped.
+ */
+export function collectSegments(table: HTMLTableElement): {
+  segments: Segment[];
+  hunkRows: HTMLTableRowElement[];
+  /** Rows that only carry a removed line. */
+  deletedRows: HTMLTableRowElement[];
+  isNewFile: boolean;
+} {
+  const segments: Segment[] = [];
+  const hunkRows: HTMLTableRowElement[] = [];
+  const deletedRows: HTMLTableRowElement[] = [];
+  let isNewFile = false;
+  let current: Segment | null = null;
+  for (const row of table.tBodies[0]?.rows ?? []) {
+    if (row.hasAttribute("data-mdr-block")) continue;
+    if (row.querySelector(':scope > td[data-diff-cell="hunk"]')) {
+      current = null;
+      if ((row.textContent ?? "").includes("@@ -0,0 ")) {
+        isNewFile = true;
+        hunkRows.push(row);
+      }
+      continue;
+    }
+    const text = lineText(row);
+    if (text === null) {
+      if (row.querySelector(':scope > td[data-diff-cell="text"]')) deletedRows.push(row);
+      continue;
+    }
+    if (!current) segments.push((current = { rows: [], lines: [] }));
+    current.rows.push(row);
+    current.lines.push(text);
+  }
+  return { segments, hunkRows, deletedRows, isNewFile };
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function numberCell(row: Element): HTMLTableCellElement | null {
+  return row.querySelector<HTMLTableCellElement>(
+    ':scope > td[data-diff-cell="line-number"][data-diff-side="right"]',
+  );
+}
+
+function click(target: Element, init: MouseEventInit = {}): void {
+  for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
+    target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, ...init }));
+  }
+}
+
+/**
+ * Opens GitHub's own comment form by driving its hover button. When the block
+ * spans several lines, they are selected first the way a reader would (click
+ * the first line number, shift-click the last) so the comment covers the range.
+ */
+export async function openCommentForm(first: Element, last: Element): Promise<boolean> {
+  const cell = textCell(last);
+  if (!cell) return false;
+  const [from, to] = [numberCell(first), numberCell(last)];
+  if (first !== last && from && to) {
+    click(from);
+    await sleep(50);
+    click(to, { shiftKey: true });
+    await sleep(50);
+  }
+  for (let attempt = 0; attempt < 30; attempt++) {
+    for (const type of ["pointerover", "mouseover", "mousemove"]) {
+      cell.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+    }
+    await sleep(30);
+    const button = [...last.querySelectorAll("button")].find((candidate) =>
+      ((candidate.getAttribute("aria-label") ?? "") + candidate.textContent).includes(
+        "Add comment",
+      ),
+    );
+    if (button) {
+      button.click();
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Commit that the pull request's new side points at, read from the page's embedded data. */
+export function headCommit(root: ParentNode = document): string | null {
+  for (const script of root.querySelectorAll('script[type="application/json"]')) {
+    const match = /"headOid"\s*:\s*"([0-9a-f]{40})"/.exec(script.textContent ?? "");
+    if (match) return match[1]!;
+  }
+  return null;
+}
+
+export function repository(
+  pathname: string = location.pathname,
+): { owner: string; repo: string } | null {
+  const [, owner, repo] = pathname.split("/");
+  return owner && repo ? { owner, repo } : null;
+}
+
+/** GitHub's source/rich-diff switch in a file header, next to which our toggle goes. */
+export function viewSwitch(table: HTMLTableElement): Element | null {
+  return table.closest('[id^="diff-"]')?.querySelector('ul[aria-label="File view"]') ?? null;
+}
+
+export function fileContainer(table: HTMLTableElement): Element | null {
+  return table.closest('[id^="diff-"]');
+}

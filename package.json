@@ -1,0 +1,47 @@
+{
+  "name": "chrome-extension-github-markdown-diff",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Read Markdown files in GitHub pull request diffs as rendered text and review them with the native comment UI.",
+  "license": "MIT",
+  "author": "Masanori Uehara",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jackchuka/chrome-extension-github-markdown-diff.git"
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "build": "pnpm run licenses && wxt build",
+    "zip": "pnpm run licenses && wxt zip",
+    "postinstall": "wxt prepare",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "fmt": "oxfmt",
+    "fmt:check": "oxfmt --check",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "pnpm run typecheck && pnpm run lint && pnpm run fmt:check && pnpm test",
+    "e2e": "pnpm run build && node e2e/smoke.mjs",
+    "licenses": "node scripts/third-party-licenses.mjs"
+  },
+  "dependencies": {
+    "dompurify": "^3.5.0",
+    "markdown-it": "^15.0.3",
+    "mermaid": "^12.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "jsdom": "^31.0.1",
+    "oxfmt": "^0.81.0",
+    "oxlint": "^1.96.0",
+    "playwright": "^1.65.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wxt": "^0.21.5"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@12.23.0"
+}

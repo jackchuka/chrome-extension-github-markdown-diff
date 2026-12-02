@@ -1,0 +1,6 @@
+{
+  "ignorePatterns": [".output/**", ".wxt/**"],
+  "rules": {
+    "typescript/no-deprecated": "warn"
+  }
+}
