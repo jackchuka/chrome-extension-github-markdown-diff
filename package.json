@@ -1,6 +1,6 @@
 {
   "name": "chrome-extension-github-markdown-diff",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Read Markdown files in GitHub pull request diffs as rendered text and review them with the native comment UI.",
   "license": "MIT",

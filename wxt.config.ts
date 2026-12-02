@@ -24,7 +24,7 @@ export default defineConfig({
   manifest: {
     name: "Rendered Markdown Diff for GitHub",
     description:
-      "Read Markdown files in GitHub pull request diffs as rendered text and review them with the native comment UI. Independent extension, not affiliated with GitHub.",
+      "Review Markdown in GitHub pull request diffs as rendered text, with native comments. Independent, not affiliated with GitHub.",
     homepage_url: "https://github.com/jackchuka/chrome-extension-github-markdown-diff",
     permissions: ["scripting", "storage"],
     host_permissions: ["https://github.com/*"],
