@@ -1,12 +1,17 @@
 import "./style.css";
 import { TABLE, markdownTables, viewSwitch, fileContainer } from "@/lib/github/diff-table";
-import { isStale, renderTable, showSource } from "@/lib/render/table";
+import { INSTANCE, isStale, renderTable, resetPage, showSource } from "@/lib/render/table";
 import { loadSettings, watchSettings, type Settings } from "@/lib/settings";
 
 export default defineContentScript({
   matches: ["https://github.com/*"],
   runAt: "document_idle",
   async main(ctx) {
+    // An instance from before an extension update may have left its blocks and
+    // buttons behind; their listeners are dead, so start from GitHub's own page.
+    resetPage(true);
+    ctx.onInvalidated(() => resetPage());
+
     let settings = await loadSettings();
     /** Files whose view the reader switched by hand, keyed by path. */
     const chosen = new Map<string, boolean>();
@@ -27,11 +32,18 @@ export default defineContentScript({
     function ensureToggle(table: HTMLTableElement, path: string): void {
       const anchor = viewSwitch(table);
       if (!anchor) return;
-      let button = fileContainer(table)?.querySelector<HTMLButtonElement>(".mdr-toggle");
+      const file = fileContainer(table);
+      file
+        ?.querySelectorAll(`.mdr-toggle:not([data-mdr-owner="${INSTANCE}"])`)
+        .forEach((stale) => stale.remove());
+      let button = file?.querySelector<HTMLButtonElement>(
+        `.mdr-toggle[data-mdr-owner="${INSTANCE}"]`,
+      );
       if (!button) {
         button = document.createElement("button");
         button.type = "button";
         button.className = "mdr-toggle";
+        button.dataset.mdrOwner = INSTANCE;
         button.textContent = "Rendered";
         button.addEventListener("click", () => {
           chosen.set(path, !wantsRendered(path));
@@ -51,6 +63,10 @@ export default defineContentScript({
           if (!wantsRendered(path)) showSource(table);
           else if (isStale(table)) renderTable(table, path, settings);
         }
+        // GitHub's rich diff replaces the source table; the toggle has nothing to switch then.
+        document.querySelectorAll(".mdr-toggle").forEach((toggle) => {
+          if (!toggle.closest('[id^="diff-"]')?.querySelector(TABLE)) toggle.remove();
+        });
       } finally {
         observer.observe(document.body, { childList: true, subtree: true });
       }

@@ -31,14 +31,6 @@
           <li><button type="button">Source</button></li>
         </ul>
       </div>
-      <table aria-label="Diff for: docs/guide.md">
-        <colgroup>
-          <col width="44" />
-          <col width="44" />
-          <col />
-        </colgroup>
-        <tbody></tbody>
-      </table>
     </div>
     <script>
       // Stands in for the parts of the pull request diff the extension relies on:
@@ -65,55 +57,80 @@
         "```",
       ];
       let selection = null;
-      const tbody = document.querySelector("tbody");
-      const hunk = document.createElement("tr");
-      hunk.innerHTML =
-        '<td colspan="3" data-diff-cell="hunk">@@ -0,0 +1,' + source.length + " @@</td>";
-      tbody.append(hunk);
-      source.forEach((text, index) => {
-        const number = index + 1;
-        const row = document.createElement("tr");
-        row.innerHTML =
-          '<td data-diff-cell="empty" data-diff-side="left"></td>' +
-          '<td data-diff-cell="line-number" data-diff-side="right">' +
-          number +
-          "</td>" +
-          '<td data-diff-cell="text" data-diff-side="right" data-line-number="' +
-          number +
-          '"><code data-diff-type="addition"><div data-diff-text-inner="true"></div></code></td>';
-        const inner = row.querySelector("[data-diff-text-inner]");
-        if (text.startsWith("const ")) {
-          inner.innerHTML =
-            '<span class="pl-k">const</span> answer = <span class="pl-c1">42</span>;';
-        } else {
-          inner.textContent = text;
-        }
-        row.querySelector('td[data-diff-cell="line-number"]').addEventListener("click", (event) => {
-          selection = event.shiftKey && selection ? [selection[0], number] : [number, number];
-        });
-        const cell = row.querySelector('td[data-diff-cell="text"]');
-        cell.addEventListener("mouseover", () => {
-          if (cell.querySelector("button")) return;
-          const button = document.createElement("button");
-          button.type = "button";
-          button.setAttribute("aria-label", "Add comment");
-          button.addEventListener("click", () => {
-            const ranged = selection && selection[1] === number && selection[0] !== number;
-            const label = ranged
-              ? "Comment on lines " + selection[0] + " to " + number
-              : "Comment on line " + number;
-            const markers = document.createElement("div");
-            markers.setAttribute("data-inline-markers", "true");
-            markers.innerHTML =
-              '<p>Wrap names in <code>backticks</code>.</p><textarea aria-label="' +
-              label +
-              '"></textarea>';
-            cell.append(markers);
+
+      function buildTable() {
+        const table = document.createElement("table");
+        table.setAttribute("aria-label", "Diff for: docs/guide.md");
+        table.innerHTML =
+          '<colgroup><col width="44" /><col width="44" /><col /></colgroup><tbody></tbody>';
+        fillRows(table.querySelector("tbody"));
+        return table;
+      }
+
+      function fillRows(tbody) {
+        const hunk = document.createElement("tr");
+        hunk.innerHTML =
+          '<td colspan="3" data-diff-cell="hunk">@@ -0,0 +1,' + source.length + " @@</td>";
+        tbody.append(hunk);
+        source.forEach((text, index) => {
+          const number = index + 1;
+          const row = document.createElement("tr");
+          row.innerHTML =
+            '<td data-diff-cell="empty" data-diff-side="left"></td>' +
+            '<td data-diff-cell="line-number" data-diff-side="right">' +
+            number +
+            "</td>" +
+            '<td data-diff-cell="text" data-diff-side="right" data-line-number="' +
+            number +
+            '"><code data-diff-type="addition"><div data-diff-text-inner="true"></div></code></td>';
+          const inner = row.querySelector("[data-diff-text-inner]");
+          if (text.startsWith("const ")) {
+            inner.innerHTML =
+              '<span class="pl-k">const</span> answer = <span class="pl-c1">42</span>;';
+          } else {
+            inner.textContent = text;
+          }
+          row
+            .querySelector('td[data-diff-cell="line-number"]')
+            .addEventListener("click", (event) => {
+              selection = event.shiftKey && selection ? [selection[0], number] : [number, number];
+            });
+          const cell = row.querySelector('td[data-diff-cell="text"]');
+          cell.addEventListener("mouseover", () => {
+            if (cell.querySelector("button")) return;
+            const button = document.createElement("button");
+            button.type = "button";
+            button.setAttribute("aria-label", "Add comment");
+            button.addEventListener("click", () => {
+              const ranged = selection && selection[1] === number && selection[0] !== number;
+              const label = ranged
+                ? "Comment on lines " + selection[0] + " to " + number
+                : "Comment on line " + number;
+              const markers = document.createElement("div");
+              markers.setAttribute("data-inline-markers", "true");
+              markers.innerHTML =
+                '<p>Wrap names in <code>backticks</code>.</p><textarea aria-label="' +
+                label +
+                '"></textarea>';
+              cell.append(markers);
+            });
+            cell.append(button);
           });
-          cell.append(button);
+          tbody.append(row);
         });
-        tbody.append(row);
-      });
+      }
+
+      // GitHub swaps the source table for a rendered "rich diff" and back.
+      const file = document.getElementById("diff-fixture");
+      window.showRichDiff = () => {
+        file.querySelector("table")?.remove();
+        file.insertAdjacentHTML("beforeend", '<div class="prose-diff">Rich diff</div>');
+      };
+      window.showSourceDiff = () => {
+        file.querySelector(".prose-diff")?.remove();
+        file.append(buildTable());
+      };
+      file.append(buildTable());
     </script>
   </body>
 </html>

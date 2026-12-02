@@ -97,7 +97,30 @@ try {
   await toggle.click();
   await table.and(page.locator('[data-mdr="on"]')).waitFor();
 
+  await page.evaluate(() => window.showRichDiff());
+  await toggle.waitFor({ state: "detached", timeout: 5_000 });
+  await page.evaluate(() => window.showSourceDiff());
+  await table.and(page.locator('[data-mdr="on"]')).waitFor({ timeout: 5_000 });
+  assert.equal(await page.locator(".mdr-toggle").count(), 1, "toggle is back with the source");
+
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
+
+  // What the background does after an update: inject a fresh copy next to the old one.
+  const blockCount = await blocks.count();
+  await worker.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ url: "https://github.com/*" });
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      files: ["content-scripts/content.js"],
+    });
+  });
+  await page.waitForTimeout(1_000);
+  assert.equal(await blocks.count(), blockCount, "a new instance does not duplicate blocks");
+  assert.equal(await page.locator(".mdr-toggle").count(), 1, "a new instance leaves one toggle");
+  await toggle.click();
+  assert.equal(await toggle.getAttribute("aria-pressed"), "false", "the new toggle responds");
+  await toggle.click();
+  await table.and(page.locator('[data-mdr="on"]')).waitFor();
   await worker.evaluate(() => chrome.storage.sync.set({ showLineNumbers: false }));
   await blocks.first().locator(".mdr-num").waitFor({ state: "hidden", timeout: 5_000 });
 
