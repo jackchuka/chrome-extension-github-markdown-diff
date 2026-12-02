@@ -26,31 +26,36 @@ const listed = JSON.parse(
   execFileSync("pnpm", ["licenses", "list", "--prod", "--json"], { encoding: "utf8" }),
 );
 
-const unreviewed = Object.keys(listed).filter((license) => !ALLOWED.has(license));
-if (unreviewed.length > 0) {
-  for (const license of unreviewed) {
-    const names = listed[license].map((dependency) => dependency.name).join(", ");
-    console.error(`Unreviewed license "${license}": ${names}`);
-  }
-  process.exit(1);
-}
-
 async function licenseText(directory) {
   const files = await readdir(directory).catch(() => []);
   const file = files.find((name) => /^(licen[cs]e|copying)(\.|$)/i.test(name));
   return file ? (await readFile(path.join(directory, file), "utf8")).trim() : null;
 }
 
-const packages = Object.entries(listed)
-  .flatMap(([license, dependencies]) =>
-    dependencies.map((dependency) => ({ license, ...dependency })),
-  )
-  .sort((a, b) => a.name.localeCompare(b.name));
+const packages = [];
+for (const [license, dependencies] of Object.entries(listed)) {
+  for (const dependency of dependencies) {
+    const text = await licenseText(dependency.paths?.[0] ?? dependency.path ?? "");
+    // pnpm reports "Unknown" when package.json has no license field and it cannot
+    // find the license file, which depends on the file system's case sensitivity.
+    const resolved = license === "Unknown" && /\bMIT License\b/.test(text ?? "") ? "MIT" : license;
+    packages.push({ ...dependency, license: resolved, text });
+  }
+}
+packages.sort((a, b) => a.name.localeCompare(b.name));
+
+const unreviewed = packages.filter((dependency) => !ALLOWED.has(dependency.license));
+if (unreviewed.length > 0) {
+  for (const dependency of unreviewed) {
+    console.error(`Unreviewed license "${dependency.license}": ${dependency.name}`);
+  }
+  process.exit(1);
+}
 
 const sections = [];
 for (const dependency of packages) {
   const versions = dependency.versions ?? [dependency.version];
-  const text = await licenseText(dependency.paths?.[0] ?? dependency.path ?? "");
+  const text = dependency.text;
   sections.push(
     [
       `${dependency.name} ${versions.join(", ")}`,
