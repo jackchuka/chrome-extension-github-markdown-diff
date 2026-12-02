@@ -76,6 +76,10 @@ try {
   await form.waitFor({ timeout: 5_000 });
   assert.equal(await form.getAttribute("aria-label"), "Comment on line 3");
   assert.ok(await form.isVisible(), "the page's own comment form shows under the rendered block");
+  assert.ok(
+    await table.locator("tr[data-mdr-src] [data-inline-markers] code").first().isVisible(),
+    "code inside a comment thread stays visible",
+  );
 
   const fence = blocks.nth(6);
   await fence.hover();

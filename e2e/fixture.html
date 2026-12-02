@@ -104,7 +104,10 @@
               : "Comment on line " + number;
             const markers = document.createElement("div");
             markers.setAttribute("data-inline-markers", "true");
-            markers.innerHTML = '<textarea aria-label="' + label + '"></textarea>';
+            markers.innerHTML =
+              '<p>Wrap names in <code>backticks</code>.</p><textarea aria-label="' +
+              label +
+              '"></textarea>';
             cell.append(markers);
           });
           cell.append(button);

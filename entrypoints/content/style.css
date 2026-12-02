@@ -22,8 +22,9 @@ table[data-mdr="on"] tr[data-mdr-src] > td {
   box-shadow: none !important;
   overflow: visible !important;
 }
+/* Only the diff line's own code is hidden. Code inside a comment thread must stay visible. */
 table[data-mdr="on"] tr[data-mdr-src] > td > :not([data-inline-markers]),
-table[data-mdr="on"] tr[data-mdr-src] code {
+table[data-mdr="on"] tr[data-mdr-src] code[data-diff-type] {
   display: none !important;
 }
 table[data-mdr="on"] tr[data-mdr-src] [data-inline-markers] {
