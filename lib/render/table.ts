@@ -3,6 +3,7 @@ import {
   collectSegments,
   headCommit,
   isAddition,
+  lineNumber,
   repository,
   textCell,
 } from "../github/diff-table";
@@ -77,7 +78,7 @@ export function renderTable(
 
   const { segments, hunkRows, deletedRows, isNewFile } = collectSegments(table);
   for (const { rows, lines } of segments) {
-    for (const block of toBlocks(lines)) {
+    for (const block of toBlocks(lines, lineNumber(rows[0]!) === "1")) {
       const own = rows.slice(block.start, block.end);
       if (own.length === 0) continue;
       own[0]!.before(

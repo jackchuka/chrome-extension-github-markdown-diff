@@ -67,12 +67,28 @@ tr[data-mdr-block][data-mdr-changed] > td::before {
   width: 76px;
   background: var(--diffBlob-additionNum-bgColor, var(--diffBlob-addition-bgColor-num, #aceebb));
 }
+/* A table tints only its changed rows, so a one-row edit stays easy to spot. */
+tr[data-mdr-block][data-mdr-changed]:has(tr[data-mdr-changed]) > td {
+  background: transparent;
+}
+html:not([data-mdr-changes="off"]) tr[data-mdr-block] .markdown-body tr[data-mdr-changed] > * {
+  background: var(--diffBlob-additionLine-bgColor, var(--diffBlob-addition-bgColor-line, #dafbe1));
+}
 /* Selected source lines are hidden, so show the selection on the block rendered from them. */
 table[data-mdr="on"] tr[data-mdr-block]:has(+ tr[data-mdr-src][data-row-selected="true"]) > td {
   background: var(--bgColor-attention-muted, rgba(187, 128, 9, 0.15));
 }
 tr[data-mdr-block] .markdown-body {
   max-width: 980px;
+}
+/* Each front matter key is its own block; a fixed key column lines the rows up. */
+tr[data-mdr-block] .markdown-body .mdr-front-matter {
+  margin: 0;
+}
+tr[data-mdr-block] .markdown-body .mdr-front-matter th {
+  width: 12em;
+  min-width: 12em;
+  text-align: left;
 }
 tr[data-mdr-block] .markdown-body .mdr-front-matter td {
   white-space: pre-wrap;

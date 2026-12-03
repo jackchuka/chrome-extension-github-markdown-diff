@@ -1,6 +1,7 @@
 import {
   hasHighlight,
   highlightedNodes,
+  isAddition,
   lineNumber,
   lineText,
   openCommentForm,
@@ -66,6 +67,12 @@ export function createBlockRow({
   body.innerHTML = block.html;
   if (urls) resolveUrls(body, urls);
   if (block.fence) highlight(body, rows);
+  if (changed) {
+    for (const tr of body.querySelectorAll<HTMLElement>("tr[data-mdr-line]")) {
+      const source = rows[Number(tr.dataset.mdrLine)];
+      if (source && isAddition(source)) tr.setAttribute("data-mdr-changed", "");
+    }
+  }
 
   cell.append(number, add, body);
   row.append(cell);
