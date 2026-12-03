@@ -8,6 +8,7 @@ A Chrome extension that renders Markdown files in place in the "Files changed" v
 Comments, suggestions and threads keep working because they are still GitHub's.
 
 [![Test](https://github.com/jackchuka/chrome-extension-github-markdown-diff/actions/workflows/test.yml/badge.svg)](https://github.com/jackchuka/chrome-extension-github-markdown-diff/actions/workflows/test.yml)
+[![Chrome Web Store](https://img.shields.io/chrome-web-store/v/gbgmbhpmjodoidpbgceiimnbelnlbnen)](https://chromewebstore.google.com/detail/gbgmbhpmjodoidpbgceiimnbelnlbnen)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 <img src="assets/screenshot.png" alt="A pull request diff where a Markdown file is shown as rendered text with a diagram and line numbers, while the code file below it is an ordinary diff." width="860">
@@ -37,7 +38,9 @@ Independent extension, not affiliated with GitHub.
 
 ## Installation
 
-The extension is not on the Chrome Web Store yet. To install it from source:
+Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/gbgmbhpmjodoidpbgceiimnbelnlbnen).
+
+To build it from source instead:
 
 ```sh
 pnpm install
