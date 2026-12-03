@@ -25,11 +25,46 @@ describe("toBlocks", () => {
     expect(blocks[1]!.html).toContain('<ol start="4">');
   });
 
-  it("renders front matter as a table and offsets the lines after it", () => {
-    const blocks = toBlocks(lines("---\ntitle: Example\nstatus: draft\n---\n\nBody"));
-    expect(blocks[0]).toMatchObject({ start: 0, end: 4 });
+  it("renders each front matter key as its own block and offsets the lines after it", () => {
+    const blocks = toBlocks(lines("---\ntitle: Example\ntags:\n  - a\n---\n\nBody"));
+    expect(blocks.map(({ start, end }) => [start, end])).toEqual([
+      [1, 2],
+      [2, 4],
+      [6, 7],
+    ]);
     expect(blocks[0]!.html).toContain("<th>title</th><td>Example</td>");
-    expect(blocks[1]).toMatchObject({ start: 5, end: 6 });
+    expect(blocks[1]!.html).toContain("<th>tags</th><td>  - a</td>");
+  });
+
+  it("recognizes the tail of front matter in a hunk that starts below the first line", () => {
+    const blocks = toBlocks(lines("title: x\ntags: [docs]\n---\nBody"), false);
+    expect(blocks.map(({ start, end }) => [start, end])).toEqual([
+      [0, 1],
+      [1, 2],
+      [3, 4],
+    ]);
+    expect(blocks[1]!.html).toContain("<th>tags</th><td>[docs]</td>");
+  });
+
+  it("renders the rows of a table whose header is above the hunk", () => {
+    const blocks = toBlocks(lines("| `a.md` | x |\n| `b.md` | y |\n\nAfter"), false);
+    expect(blocks.map(({ start, end }) => [start, end])).toEqual([
+      [0, 2],
+      [3, 4],
+    ]);
+    expect(blocks[0]!.html).not.toContain("<thead>");
+    expect(blocks[0]!.html).toContain('<tr data-mdr-line="1">\n<td><code>b.md</code>');
+  });
+
+  it("tags table rows with their line within the block", () => {
+    const [table] = toBlocks(lines("| a | b |\n|---|---|\n| 1 | 2 |"));
+    expect(table!.html).toContain('<tr data-mdr-line="0">');
+    expect(table!.html).toContain('<tr data-mdr-line="2">');
+  });
+
+  it("keeps setext headings and thematic breaks below the first line as markdown", () => {
+    expect(toBlocks(lines("Plain text\n---"), false)[0]!.html).toContain("<h2");
+    expect(toBlocks(lines("---\ntitle: x\n---"), false)[0]!.html).toContain("<hr");
   });
 
   it("keeps mermaid fences as placeholders and flags fences that name a language", () => {

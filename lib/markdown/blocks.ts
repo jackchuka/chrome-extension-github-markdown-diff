@@ -35,22 +35,62 @@ function headingText(inline: Token | undefined): string {
     .join("");
 }
 
-export function toBlocks(lines: string[]): Block[] {
+/** `atFileStart` tells whether the lines begin at the first line of the file. */
+const TABLE_ROW = /^\s*\|/;
+const DELIMITER_ROW = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+
+/** Tags each table row with its line relative to the block, so changed rows can be marked. */
+function markRows(tokens: Token[], base: number): void {
+  for (const token of tokens) {
+    if (token.type === "tr_open" && token.map)
+      token.attrSet("data-mdr-line", String(token.map[0] - base));
+  }
+}
+
+/**
+ * A hunk that starts inside a table lacks the header and delimiter rows, so
+ * markdown-it would read the rows as a paragraph. They are rendered under an
+ * empty header that is dropped again.
+ */
+function tableTail(lines: string[], env: Parameters<typeof md.parse>[1]): Block | null {
+  let end = 0;
+  while (end < lines.length && TABLE_ROW.test(lines[end]!)) end++;
+  if (end === 0 || DELIMITER_ROW.test(lines[1] ?? "")) return null;
+  const rows = lines.slice(0, end);
+  const cells = rows
+    .find((line) => !DELIMITER_ROW.test(line))
+    ?.trim()
+    .replace(/^\||\|$/g, "")
+    .split(/(?<!\\)\|/).length;
+  if (!cells) return null;
+  const prefix = ["|".repeat(cells + 1)];
+  if (!DELIMITER_ROW.test(rows[0]!)) prefix.push(`|${"-|".repeat(cells)}`);
+  const tokens = md.parse([...prefix, ...rows].join("\n"), env);
+  if (tokens[0]?.type !== "table_open") return null;
+  markRows(tokens, prefix.length);
+  const headOpen = tokens.findIndex((token) => token.type === "thead_open");
+  const headClose = tokens.findIndex((token) => token.type === "thead_close");
+  if (headOpen >= 0) tokens.splice(headOpen, headClose - headOpen + 1);
+  const html = sanitize(md.renderer.render(tokens, md.options, env));
+  return { start: 0, end, html, kind: "block", fence: false };
+}
+
+export function toBlocks(lines: string[], atFileStart = true): Block[] {
   const blocks: Block[] = [];
   let offset = 0;
-  const frontMatter = splitFrontMatter(lines);
+  const frontMatter = splitFrontMatter(lines, atFileStart);
   if (frontMatter) {
-    blocks.push({
-      start: 0,
-      end: frontMatter.end,
-      html: frontMatter.html,
-      kind: "block",
-      fence: false,
-    });
+    for (const entry of frontMatter.entries) blocks.push({ ...entry, kind: "item", fence: false });
     offset = frontMatter.end;
   }
 
   const env = {};
+  const tail = !atFileStart && offset === 0 ? tableTail(lines, env) : null;
+  if (tail) {
+    blocks.push(tail);
+    offset = tail.end;
+  }
+
   const tokens = md.parse(lines.slice(offset).join("\n"), env);
   const render = (slice: Token[]) => sanitize(md.renderer.render(slice, md.options, env));
   const slug = createSlugger();
@@ -62,6 +102,7 @@ export function toBlocks(lines: string[]): Block[] {
 
     const last = token.nesting === 1 ? closeIndex(tokens, i) : i;
     const slice = tokens.slice(i, last + 1);
+    if (token.type === "table_open" && token.map) markRows(slice, token.map[0]);
     i = last;
     if (!token.map) continue;
     const [start, end] = [token.map[0] + offset, token.map[1] + offset];
