@@ -6,10 +6,12 @@ import {
   lineNumber,
   repository,
   textCell,
+  type Segment,
 } from "../github/diff-table";
-import { toBlocks } from "../markdown/blocks";
+import { toBlocks, type Block } from "../markdown/blocks";
 import { createBlockRow } from "./block-row";
 import { drawDiagrams } from "./diagrams";
+import { loadSource } from "./source";
 import type { UrlContext } from "./urls";
 
 /** Left edge of the rendered text inside a block row, which native comment threads are aligned to. */
@@ -62,31 +64,78 @@ export interface RenderOptions {
   renderMermaid: boolean;
 }
 
-/** Replaces the visible source lines of a Markdown diff with rendered blocks. Returns false when there was nothing to render. */
+interface Placement {
+  block: Block;
+  rows: HTMLTableRowElement[];
+  /** One-based file line of the block's first source line. */
+  line: number;
+}
+
+/**
+ * Parses the whole file and places each block on the rows of its lines that
+ * the diff shows. A block that is only partly in view is still rendered whole.
+ * Returns null when the file does not match the diff, as when the diff covers
+ * only some of the pull request's commits.
+ */
+function placeInFile(source: string[], segments: Segment[]): Placement[] | null {
+  const rowAt = new Map<number, HTMLTableRowElement>();
+  for (const { rows, lines } of segments) {
+    for (const [index, row] of rows.entries()) {
+      const line = Number(lineNumber(row));
+      if (source[line - 1] !== lines[index]) return null;
+      rowAt.set(line, row);
+    }
+  }
+  return toBlocks(source).flatMap((block) => {
+    const rows: HTMLTableRowElement[] = [];
+    for (let line = block.start + 1; line <= block.end; line++) {
+      const row = rowAt.get(line);
+      if (row) rows.push(row);
+    }
+    return rows.length > 0 ? [{ block, rows, line: block.start + 1 }] : [];
+  });
+}
+
+/** Parses each run of lines on its own, for when the whole file is not available. */
+function placeInSegments(segments: Segment[]): Placement[] {
+  return segments.flatMap(({ rows, lines }) => {
+    const first = Number(lineNumber(rows[0]!));
+    return toBlocks(lines, first === 1).flatMap((block) => {
+      const own = rows.slice(block.start, block.end);
+      return own.length > 0 ? [{ block, rows: own, line: first + block.start }] : [];
+    });
+  });
+}
+
+/**
+ * Replaces the visible source lines of a Markdown diff with rendered blocks.
+ * Returns false when there was nothing to render, or when the file is still
+ * loading; `onLoad` is called once it is in.
+ */
 export function renderTable(
   table: HTMLTableElement,
   path: string,
   options: RenderOptions,
+  onLoad: () => void,
 ): boolean {
+  const repo = repository();
+  const commit = headCommit();
+  const urls: UrlContext | null = repo && commit ? { ...repo, commit, path } : null;
+  const source = urls ? loadSource(urls, onLoad) : null;
+  if (source === undefined) return false;
+
   resetTable(table);
   table.setAttribute("data-mdr-owner", INSTANCE);
   alignThreads(table);
 
-  const repo = repository();
-  const commit = headCommit();
-  const urls: UrlContext | null = repo && commit ? { ...repo, commit, path } : null;
-
   const { segments, hunkRows, deletedRows, isNewFile } = collectSegments(table);
-  for (const { rows, lines } of segments) {
-    for (const block of toBlocks(lines, lineNumber(rows[0]!) === "1")) {
-      const own = rows.slice(block.start, block.end);
-      if (own.length === 0) continue;
-      own[0]!.before(
-        createBlockRow({ block, rows: own, changed: !isNewFile && own.some(isAddition), urls }),
-      );
-    }
-    for (const row of rows) row.setAttribute("data-mdr-src", "");
+  const placements = (source && placeInFile(source, segments)) ?? placeInSegments(segments);
+  for (const { block, rows, line } of placements) {
+    rows[0]!.before(
+      createBlockRow({ block, rows, line, changed: !isNewFile && rows.some(isAddition), urls }),
+    );
   }
+  for (const { rows } of segments) for (const row of rows) row.setAttribute("data-mdr-src", "");
   for (const row of hunkRows) row.setAttribute("data-mdr-src", "");
   for (const row of deletedRows) row.setAttribute("data-mdr-deleted", "");
   if (segments.length === 0) return false;

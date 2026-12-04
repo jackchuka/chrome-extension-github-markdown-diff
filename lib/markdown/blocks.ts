@@ -35,10 +35,6 @@ function headingText(inline: Token | undefined): string {
     .join("");
 }
 
-/** `atFileStart` tells whether the lines begin at the first line of the file. */
-const TABLE_ROW = /^\s*\|/;
-const DELIMITER_ROW = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
-
 /** Tags each table row with its line relative to the block, so changed rows can be marked. */
 function markRows(tokens: Token[], base: number): void {
   for (const token of tokens) {
@@ -48,79 +44,19 @@ function markRows(tokens: Token[], base: number): void {
 }
 
 /**
- * A hunk that starts inside a table lacks the header and delimiter rows, so
- * markdown-it would read the rows as a paragraph. They are rendered under an
- * empty header that is dropped again.
+ * `atFileStart` tells whether the lines begin at the first line of the file:
+ * only then can they open with front matter.
  */
-function tableTail(lines: string[], env: Parameters<typeof md.parse>[1]): Block | null {
-  let end = 0;
-  while (end < lines.length && TABLE_ROW.test(lines[end]!)) end++;
-  if (end === 0 || DELIMITER_ROW.test(lines[1] ?? "")) return null;
-  const rows = lines.slice(0, end);
-  const cells = rows
-    .find((line) => !DELIMITER_ROW.test(line))
-    ?.trim()
-    .replace(/^\||\|$/g, "")
-    .split(/(?<!\\)\|/).length;
-  if (!cells) return null;
-  const prefix = ["|".repeat(cells + 1)];
-  if (!DELIMITER_ROW.test(rows[0]!)) prefix.push(`|${"-|".repeat(cells)}`);
-  const tokens = md.parse([...prefix, ...rows].join("\n"), env);
-  if (tokens[0]?.type !== "table_open") return null;
-  markRows(tokens, prefix.length);
-  const headOpen = tokens.findIndex((token) => token.type === "thead_open");
-  const headClose = tokens.findIndex((token) => token.type === "thead_close");
-  if (headOpen >= 0) tokens.splice(headOpen, headClose - headOpen + 1);
-  const html = sanitize(md.renderer.render(tokens, md.options, env));
-  return { start: 0, end, html, kind: "block", fence: false };
-}
-
-const FENCE = /^(\s*)(`{3,}|~{3,})(.*)$/;
-
-/**
- * A hunk that starts inside a fenced code block shows the closing fence
- * first, which markdown-it would read as an opening one, turning the rest of
- * the hunk into code. A bare fence is taken as closing when the next fence
- * names a language (a closing fence cannot) or no fence closes it.
- */
-function fenceTail(lines: string[], env: Parameters<typeof md.parse>[1]): Block | null {
-  const fences = lines.flatMap((line, index) => {
-    const match = FENCE.exec(line);
-    if (!match) return [];
-    const [, indent, marker, info] = match;
-    if (marker![0] === "`" && info!.includes("`")) return [];
-    return [{ index, indent: indent!.length, marker: marker!, info: info!.trim() }];
-  });
-  const [first, next] = fences;
-  if (!first || first.info !== "") return null;
-  if (next && next.info === "" && fences.length % 2 === 0) return null;
-  const end = first.index + 1;
-  const body = lines
-    .slice(0, end)
-    .map((line) => line.replace(new RegExp(`^ {0,${first.indent}}`), ""));
-  const tokens = md.parse([first.marker, ...body].join("\n"), env);
-  if (tokens.length !== 1 || tokens[0]!.type !== "fence") return null;
-  const html = sanitize(md.renderer.render(tokens, md.options, env));
-  return { start: 0, end, html, kind: "block", fence: false };
-}
-
 export function toBlocks(lines: string[], atFileStart = true): Block[] {
   const blocks: Block[] = [];
   let offset = 0;
-  const frontMatter = splitFrontMatter(lines, atFileStart);
+  const frontMatter = atFileStart ? splitFrontMatter(lines) : null;
   if (frontMatter) {
     for (const entry of frontMatter.entries) blocks.push({ ...entry, kind: "item", fence: false });
     offset = frontMatter.end;
   }
 
   const env = {};
-  const tail =
-    !atFileStart && offset === 0 ? (tableTail(lines, env) ?? fenceTail(lines, env)) : null;
-  if (tail) {
-    blocks.push(tail);
-    offset = tail.end;
-  }
-
   const tokens = md.parse(lines.slice(offset).join("\n"), env);
   const render = (slice: Token[]) => sanitize(md.renderer.render(slice, md.options, env));
   const slug = createSlugger();

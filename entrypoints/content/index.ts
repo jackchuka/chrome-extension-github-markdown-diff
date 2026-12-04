@@ -61,7 +61,7 @@ export default defineContentScript({
         for (const { table, path } of markdownTables()) {
           ensureToggle(table, path);
           if (!wantsRendered(path)) showSource(table);
-          else if (isStale(table)) renderTable(table, path, settings);
+          else if (isStale(table)) renderTable(table, path, settings, sync);
         }
         // GitHub's rich diff replaces the source table; the toggle has nothing to switch then.
         document.querySelectorAll(".mdr-toggle").forEach((toggle) => {
