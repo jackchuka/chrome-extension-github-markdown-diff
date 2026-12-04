@@ -1,15 +1,17 @@
 import {
   TABLE,
   collectSegments,
-  headCommit,
+  comparedCommits,
   isAddition,
   lineNumber,
+  lineText,
+  removedLine,
   repository,
   textCell,
   type Segment,
 } from "../github/diff-table";
 import { toBlocks, type Block } from "../markdown/blocks";
-import { createBlockRow } from "./block-row";
+import { createBlockRow, type Previous } from "./block-row";
 import { drawDiagrams } from "./diagrams";
 import { loadSource } from "./source";
 import type { UrlContext } from "./urls";
@@ -110,8 +112,52 @@ function placeInSegments(segments: Segment[]): Placement[] {
 }
 
 /**
+ * The lines of the old version that a changed block replaced: those removed
+ * on its own rows (the left half of a split row) and in the removed-only rows
+ * just above or between them (the unified layout).
+ */
+function replacedLines(rows: HTMLTableRowElement[]): { line: number; text: string }[] {
+  const removed: { line: number; text: string }[] = [];
+  const isRemovedOnly = (row: Element) => lineText(row) === null && removedLine(row) !== null;
+  let above = rows[0]!.previousElementSibling;
+  while (above && (above.hasAttribute("data-mdr-block") || isRemovedOnly(above))) {
+    const line = removedLine(above);
+    if (line) removed.unshift(line);
+    above = above.previousElementSibling;
+  }
+  for (let row: Element | null = rows[0]!; row; row = row.nextElementSibling) {
+    const line = removedLine(row);
+    if (line) removed.push(line);
+    if (row === rows.at(-1)) break;
+  }
+  return removed;
+}
+
+/**
+ * The old version of a changed block, rendered from the blocks of the old file
+ * that hold the lines it replaced. Null when it replaced nothing, or when the
+ * old file does not match the removed lines the diff shows.
+ */
+function previousOf(
+  removed: { line: number; text: string }[],
+  oldSource: string[],
+  oldBlocks: Block[],
+  urls: UrlContext | null,
+): Previous | null {
+  if (removed.length === 0) return null;
+  if (removed.some(({ line, text }) => oldSource[line - 1] !== text)) return null;
+  const lines = new Set(removed.map(({ line }) => line));
+  const blocks = oldBlocks.filter((block) => {
+    for (let line = block.start + 1; line <= block.end; line++) if (lines.has(line)) return true;
+    return false;
+  });
+  if (blocks.length === 0) return null;
+  return { html: blocks.map((block) => block.html).join(""), urls };
+}
+
+/**
  * Replaces the visible source lines of a Markdown diff with rendered blocks.
- * Returns false when there was nothing to render, or when the file is still
+ * Returns false when there was nothing to render, or when a file is still
  * loading; `onLoad` is called once it is in.
  */
 export function renderTable(
@@ -121,10 +167,12 @@ export function renderTable(
   onLoad: () => void,
 ): boolean {
   const repo = repository();
-  const commit = headCommit();
-  const urls: UrlContext | null = repo && commit ? { ...repo, commit, path } : null;
+  const { base, head } = comparedCommits();
+  const urls: UrlContext | null = repo && head ? { ...repo, commit: head, path } : null;
+  const oldUrls: UrlContext | null = repo && base ? { ...repo, commit: base, path } : null;
   const source = urls ? loadSource(urls, onLoad) : null;
-  if (source === undefined) return false;
+  const oldSource = oldUrls ? loadSource(oldUrls, onLoad) : null;
+  if (source === undefined || oldSource === undefined) return false;
 
   resetTable(table);
   table.setAttribute("data-mdr-owner", INSTANCE);
@@ -132,10 +180,13 @@ export function renderTable(
 
   const { segments, hunkRows, deletedRows, isNewFile } = collectSegments(table);
   const placements = (source && placeInFile(source, segments)) ?? placeInSegments(segments);
+  const oldBlocks = oldSource && !isNewFile ? toBlocks(oldSource) : [];
   for (const { block, rows, line } of placements) {
-    rows[0]!.before(
-      createBlockRow({ block, rows, line, changed: !isNewFile && rows.some(isAddition), urls }),
-    );
+    const added = !isNewFile && rows.some(isAddition);
+    const removed = added ? replacedLines(rows) : [];
+    const changed = !added ? false : removed.length > 0 ? "modified" : "added";
+    const previous = oldSource ? previousOf(removed, oldSource, oldBlocks, oldUrls) : null;
+    rows[0]!.before(createBlockRow({ block, rows, line, changed, previous, urls }));
   }
   for (const { rows } of segments) for (const row of rows) row.setAttribute("data-mdr-src", "");
   for (const row of hunkRows) row.setAttribute("data-mdr-src", "");

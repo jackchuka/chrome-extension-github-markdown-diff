@@ -33,7 +33,8 @@ FEATURES
 • Rendered in place: .md, .mdx and .markdown files in "Files changed", in both unified and split layouts. Other files are left untouched.
 • Native comments: the "+" button follows the pointer to the source line under it, even inside a wrapped paragraph or a nested list, and drives GitHub's own comment form. Select text to comment on a range of lines. No token and no API calls.
 • Source line numbers next to every block.
-• Change marks: added lines are highlighted in modified files, and deleted lines stay visible.
+• Change marks: in modified files, added blocks are green and rewritten blocks are yellow, and deleted lines stay visible.
+• Before view: a rewritten block shows its old version on demand, so a replaced image or reworded paragraph can be compared. Changed alt text and link URLs, which the rendering hides, are listed under the block.
 • Mermaid diagrams, loaded only on pages that contain one.
 • Relative links and images resolve against the pull request's head commit.
 • A "Rendered" button in each file header switches that file back to the source diff.
@@ -45,7 +46,7 @@ Click the toolbar icon to choose whether files open rendered or as source, and t
 
 PRIVACY
 
-Everything runs in your browser. To render a block that a diff shows only part of, the extension reads the file being reviewed from GitHub, at the pull request's head commit. It collects nothing and sends nothing anywhere.
+Everything runs in your browser. To render a block that a diff shows only part of, the extension reads the file being reviewed from GitHub, at the pull request's head and base commits. It collects nothing and sends nothing anywhere.
 
 LIMITS
 
@@ -78,7 +79,7 @@ Show Markdown files in GitHub pull request diffs as rendered text so they can be
 
 - `scripting`: Used to load the bundled Mermaid diagram library into a GitHub pull request tab, and only when that page contains a Mermaid diagram. The library is large, so it is not part of the content script that runs on every page. Only files packaged with the extension are injected.
 - `storage`: Used to save the four display settings chosen in the popup (default view, change marks, line numbers, diagrams). No other data is stored.
-- Host permission `https://github.com/*`: The extension reads the Markdown diff shown on GitHub pull request pages and replaces its display with rendered text. It needs access to github.com pages to do that, and it runs nowhere else. To render a Markdown block that the diff shows only part of, it also reads the file under review at the pull request's head commit from github.com (served from raw.githubusercontent.com), using the reader's existing GitHub session. Nothing is sent anywhere else.
+- Host permission `https://github.com/*`: The extension reads the Markdown diff shown on GitHub pull request pages and replaces its display with rendered text. It needs access to github.com pages to do that, and it runs nowhere else. To render a Markdown block that the diff shows only part of, it also reads the file under review at the pull request's head and base commits from github.com (served from raw.githubusercontent.com), using the reader's existing GitHub session. Nothing is sent anywhere else.
 
 **Remote code**
 

@@ -30,7 +30,8 @@ Independent extension, not affiliated with GitHub.
 - **Rendered in place** — `.md`, `.mdx` and `.markdown` files in "Files changed", in both unified and split layouts. Other files are left untouched.
 - **Native comments** — the `+` button follows the pointer to the source line under it, even inside a wrapped paragraph or a nested list, and drives GitHub's own comment form. Select text to comment on a range of lines. No token, no API calls.
 - **Source line numbers** — every block shows the lines it was rendered from.
-- **Change marks** — added lines are highlighted in modified files, deleted lines stay visible.
+- **Change marks** — in modified files, added blocks are green and rewritten blocks are yellow; deleted lines stay visible.
+- **Before view** — a rewritten block has a "Before" button that shows its old version, rendered from the base commit, so a replaced image or reworded paragraph can be compared. Edits the rendering hides, such as an image's alt text or a link's URL, are listed under the block with the changed words marked.
 - **Mermaid diagrams** — rendered inline; the library is loaded only on pages that contain a diagram.
 - **Working links and images** — relative paths resolve against the pull request's head commit, and heading links jump within the file.
 - **One click back to source** — a "Rendered" button in each file header switches that file to the source diff.
@@ -58,7 +59,7 @@ Click the extension's toolbar icon. Changes apply to open pull request tabs imme
 | Setting                 | Default  | What it does                                                   |
 | ----------------------- | -------- | -------------------------------------------------------------- |
 | Open Markdown files as  | Rendered | Whether a file starts rendered or as source                    |
-| Show changes            | On       | Highlight added lines and keep deleted lines visible           |
+| Show changes            | On       | Mark added and rewritten blocks and keep deleted lines visible |
 | Show line numbers       | On       | Show source line numbers next to each block                    |
 | Render Mermaid diagrams | On       | Draw `mermaid` code blocks as diagrams; off shows them as code |
 
@@ -66,7 +67,7 @@ Click the extension's toolbar icon. Changes apply to open pull request tabs imme
 
 The extension never removes GitHub's diff. It hides the code of each source line and inserts a rendered block above it, so the threads and forms GitHub attaches to a line still appear, right under the rendered text.
 
-To tell which Markdown block a line belongs to when a hunk starts or ends partway through one (front matter, a table, a code block), the extension reads the file at the pull request's head commit from `github.com`, which serves it from `raw.githubusercontent.com`. If the file cannot be read, each hunk is rendered on its own.
+To tell which Markdown block a line belongs to when a hunk starts or ends partway through one (front matter, a table, a code block), the extension reads the file at the pull request's head commit from `github.com`, which serves it from `raw.githubusercontent.com`. If the file cannot be read, each hunk is rendered on its own. For the "Before" view it reads the file at the base commit the same way.
 
 Everything runs in the page. Nothing is sent anywhere and no data is collected. The permissions are access to `github.com`, `scripting` (to load the diagram library into a tab when needed) and `storage` (for the settings above).
 
@@ -74,7 +75,7 @@ Raw HTML inside Markdown is sanitized before it is shown.
 
 ## Limits
 
-- Modified files show the new version of the changed hunks.
+- Modified files show the new version of the changed hunks; the old version of a rewritten block is shown on demand.
 - Not rendered the way GitHub does: alerts (`> [!NOTE]`), task lists, footnotes, math, emoji shortcodes, `#123` / `@user` autolinks.
 - Only `github.com` is supported, not GitHub Enterprise hosts.
 - The extension depends on GitHub's page structure and can break when GitHub changes it.

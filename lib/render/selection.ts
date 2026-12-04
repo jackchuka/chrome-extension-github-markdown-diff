@@ -23,7 +23,8 @@ interface Point {
 function pointLine(node: Node, offset: number, isEnd: boolean): Point | null {
   const element = node instanceof Element ? node : node.parentElement;
   const block = element?.closest<HTMLElement>("tr[data-mdr-block]");
-  const body = block?.querySelector(".markdown-body");
+  // The block's own rendering, not the panel with its old version.
+  const body = block?.querySelector(":scope > td > .markdown-body");
   if (!block || !body?.contains(node)) return null;
   const tagged = element!.closest<HTMLElement>("[data-mdr-line]");
   if (!tagged || !body.contains(tagged))
@@ -61,7 +62,7 @@ function endLine(range: Range): Point | null {
   const row = (at instanceof Element ? at : at.parentElement)?.closest("tr");
   const block = row && blockBefore(row);
   if (!block) return point;
-  const body = block.querySelector(".markdown-body");
+  const body = block.querySelector(":scope > td > .markdown-body");
   return body ? { block, body, line: Number(block.dataset.mdrEnd) } : point;
 }
 

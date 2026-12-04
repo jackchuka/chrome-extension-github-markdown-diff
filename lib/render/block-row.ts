@@ -7,6 +7,7 @@ import {
   openCommentForm,
 } from "../github/diff-table";
 import type { Block } from "../markdown/blocks";
+import { hiddenChangeList, hiddenChanges } from "./hidden-changes";
 import { hoveredLines, label } from "./selection";
 import { resolveUrls, type UrlContext } from "./urls";
 
@@ -26,13 +27,56 @@ function highlight(body: Element, rows: HTMLTableRowElement[]): void {
   for (const row of inner) code.append(...highlightedNodes(row), "\n");
 }
 
+export interface Previous {
+  /** The old version of the block, rendered from the old file. */
+  html: string;
+  /** Where its relative links and images resolve: the old commit. */
+  urls: UrlContext | null;
+}
+
+/**
+ * A panel with the old version of a changed block, shown on demand above the
+ * new one. It drops the attributes that tie rendered elements to new source
+ * lines and headings, so comments and heading links keep to the new version.
+ */
+function previousPanel(previous: Previous, body: HTMLElement): HTMLButtonElement {
+  const panel = document.createElement("div");
+  panel.className = "mdr-previous";
+  panel.hidden = true;
+  const old = document.createElement("div");
+  old.className = "markdown-body";
+  old.innerHTML = previous.html;
+  for (const element of old.querySelectorAll("[data-mdr-line], [data-mdr-slug]")) {
+    element.removeAttribute("data-mdr-line");
+    element.removeAttribute("data-mdr-slug");
+  }
+  if (previous.urls) resolveUrls(old, previous.urls);
+  panel.append(old);
+  body.before(panel);
+
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "mdr-prev";
+  toggle.textContent = "Before";
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.addEventListener("click", () => {
+    panel.hidden = !panel.hidden;
+    toggle.setAttribute("aria-expanded", String(!panel.hidden));
+    toggle.textContent = panel.hidden ? "Before" : "Hide before";
+  });
+  return toggle;
+}
+
 export interface BlockRowOptions {
   block: Block;
   /** Rows of the block's source lines that the diff shows; a block may be partly in view. */
   rows: HTMLTableRowElement[];
   /** One-based file line of the block's first source line. */
   line: number;
-  changed: boolean;
+  /** Whether the diff adds the block, or replaces lines of the old version with it. */
+  changed: false | "added" | "modified";
+  /** The old version of a changed block, when the old file holds it. */
+  previous?: Previous | null;
   urls: UrlContext | null;
 }
 
@@ -41,6 +85,7 @@ export function createBlockRow({
   rows,
   line,
   changed,
+  previous,
   urls,
 }: BlockRowOptions): HTMLTableRowElement {
   const first = rows[0]!;
@@ -51,7 +96,7 @@ export function createBlockRow({
   row.setAttribute("data-mdr-kind", block.kind);
   row.dataset.mdrLine = String(line);
   row.dataset.mdrEnd = String(line + block.end - block.start - 1);
-  if (changed) row.setAttribute("data-mdr-changed", "");
+  if (changed) row.setAttribute("data-mdr-changed", changed);
 
   const cell = document.createElement("td");
   cell.colSpan = first.cells.length;
@@ -84,6 +129,12 @@ export function createBlockRow({
   }
 
   cell.append(number, add, body);
+  if (previous) {
+    cell.append(previousPanel(previous, body));
+    // Rendering hides some edits, such as an image's alt text; list them under the block.
+    const hidden = hiddenChanges(previous.html, block.html);
+    if (hidden.length > 0) body.after(hiddenChangeList(hidden));
+  }
   row.append(cell);
   // The button follows the source line under the pointer, so one line of a
   // block can be commented on without selecting it.
