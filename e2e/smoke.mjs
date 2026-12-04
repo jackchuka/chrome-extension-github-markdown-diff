@@ -88,6 +88,23 @@ try {
     .locator('tr[data-mdr-src] textarea[aria-label="Comment on lines 15 to 17"]')
     .waitFor({ timeout: 5_000 });
 
+  await page.evaluate(() => {
+    const items = [...document.querySelectorAll("tr[data-mdr-block] li")];
+    const range = document.createRange();
+    range.setStart(items[0].firstChild, 0);
+    range.setEnd(items[1].firstChild, 6);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+  });
+  const selectionButton = page.locator(".mdr-comment-selection");
+  await selectionButton.waitFor({ timeout: 5_000 });
+  assert.equal(await selectionButton.textContent(), "Comment on lines 7–8");
+  await selectionButton.click();
+  await table
+    .locator('tr[data-mdr-src] textarea[aria-label="Comment on lines 7 to 8"]')
+    .waitFor({ timeout: 5_000 });
+  assert.equal(await selectionButton.count(), 0, "the button goes once the form opens");
+
   const toggle = page.locator(".mdr-toggle");
   assert.equal(await toggle.getAttribute("aria-pressed"), "true");
   await toggle.click();

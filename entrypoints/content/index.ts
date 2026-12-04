@@ -1,5 +1,6 @@
 import "./style.css";
 import { TABLE, markdownTables, viewSwitch, fileContainer } from "@/lib/github/diff-table";
+import { updateCommentButton } from "@/lib/render/selection";
 import { INSTANCE, isStale, renderTable, resetPage, showSource } from "@/lib/render/table";
 import { loadSettings, watchSettings, type Settings } from "@/lib/settings";
 
@@ -97,6 +98,12 @@ export default defineContentScript({
       if (!heading) return;
       event.preventDefault();
       heading.scrollIntoView({ block: "start" });
+    });
+
+    let selectionTimer: number | undefined;
+    ctx.addEventListener(document, "selectionchange", () => {
+      clearTimeout(selectionTimer);
+      selectionTimer = ctx.setTimeout(() => updateCommentButton(INSTANCE), 150);
     });
 
     let resizeTimer: number | undefined;

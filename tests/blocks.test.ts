@@ -32,8 +32,8 @@ describe("toBlocks", () => {
       [2, 4],
       [6, 7],
     ]);
-    expect(blocks[0]!.html).toContain("<th>title</th><td>Example</td>");
-    expect(blocks[1]!.html).toContain("<th>tags</th><td>  - a</td>");
+    expect(blocks[0]!.html).toContain('<th>title</th><td data-mdr-line="0">Example</td>');
+    expect(blocks[1]!.html).toContain('<th>tags</th><td data-mdr-line="0">  - a</td>');
   });
 
   it("renders front matter keys that are quoted or hold scoped package names", () => {
@@ -46,14 +46,14 @@ describe("toBlocks", () => {
       [3, 4],
       [6, 7],
     ]);
-    expect(blocks[0]!.html).toContain("<th>@scope/pkg</th><td>patch</td>");
-    expect(blocks[1]!.html).toContain("<th>it's</th><td>x</td>");
-    expect(blocks[2]!.html).toContain("<th>@scope/other</th><td>minor</td>");
+    expect(blocks[0]!.html).toContain('<th>@scope/pkg</th><td data-mdr-line="0">patch</td>');
+    expect(blocks[1]!.html).toContain('<th>it\'s</th><td data-mdr-line="0">x</td>');
+    expect(blocks[2]!.html).toContain('<th>@scope/other</th><td data-mdr-line="0">minor</td>');
   });
 
   it("keeps a front matter line it cannot read as a key", () => {
     const [first] = toBlocks(lines("---\n? complex\n---"));
-    expect(first!.html).toContain("<td>? complex</td>");
+    expect(first!.html).toContain('<td data-mdr-line="0">? complex</td>');
   });
 
   it("tags table rows with their line within the block", () => {

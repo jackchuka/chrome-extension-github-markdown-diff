@@ -48,6 +48,8 @@ export function createBlockRow({
   const row = document.createElement("tr");
   row.setAttribute("data-mdr-block", "");
   row.setAttribute("data-mdr-kind", block.kind);
+  row.dataset.mdrLine = String(line);
+  row.dataset.mdrEnd = String(line + block.end - block.start - 1);
   if (changed) row.setAttribute("data-mdr-changed", "");
 
   const cell = document.createElement("td");

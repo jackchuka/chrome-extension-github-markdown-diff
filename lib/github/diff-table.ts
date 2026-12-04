@@ -92,6 +92,27 @@ export function collectSegments(table: HTMLTableElement): {
   return { segments, hunkRows, deletedRows, isNewFile };
 }
 
+/** Source rows of the new version, by line number. */
+export function rowsByLine(table: HTMLTableElement): Map<number, HTMLTableRowElement> {
+  const rows = new Map<number, HTMLTableRowElement>();
+  for (const row of table.tBodies[0]?.rows ?? []) {
+    if (row.hasAttribute("data-mdr-block") || lineText(row) === null) continue;
+    rows.set(Number(lineNumber(row)), row);
+  }
+  return rows;
+}
+
+/**
+ * GitHub's own line selection can span hunks, but such a comment would cover
+ * lines the diff hides between them, so a comment from a selection keeps to one.
+ */
+export function inOneHunk(first: Element, last: Element): boolean {
+  for (let row = first.nextElementSibling; row && row !== last; row = row.nextElementSibling) {
+    if (row.querySelector(':scope > td[data-diff-cell="hunk"]')) return false;
+  }
+  return true;
+}
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function numberCell(row: Element): HTMLTableCellElement | null {
