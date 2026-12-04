@@ -205,6 +205,11 @@ describe("selectedLines", () => {
     expect(select(at(table, "First line"), at(table, "1", 1))).toEqual(["4", "9"]);
   });
 
+  it("maps a selection within one line when another hunk follows", async () => {
+    const table = await rendered([hunkOf(source, 3, 5), hunkOf(source, 12, 15)]);
+    expect(select(at(table, "second line", 3), at(table, "second line", 8))).toEqual(["4", "4"]);
+  });
+
   it("refuses a selection that spans two hunks", async () => {
     const table = await rendered([hunkOf(source, 3, 5), hunkOf(source, 12, 15)]);
     expect(select(at(table, "First line"), at(table, "two();", 2))).toBeNull();

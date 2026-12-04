@@ -107,7 +107,7 @@ export function rowsByLine(table: HTMLTableElement): Map<number, HTMLTableRowEle
  * lines the diff hides between them, so a comment from a selection keeps to one.
  */
 export function inOneHunk(first: Element, last: Element): boolean {
-  for (let row = first.nextElementSibling; row && row !== last; row = row.nextElementSibling) {
+  for (let row: Element | null = first; row && row !== last; row = row.nextElementSibling) {
     if (row.querySelector(':scope > td[data-diff-cell="hunk"]')) return false;
   }
   return true;
