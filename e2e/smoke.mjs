@@ -85,7 +85,23 @@ try {
   await fence.hover();
   await fence.locator(".mdr-add").click();
   await table
-    .locator('tr[data-mdr-src] textarea[aria-label="Comment on lines 15 to 17"]')
+    .locator('tr[data-mdr-src] textarea[aria-label="Comment on line 16"]')
+    .waitFor({ timeout: 5_000 });
+
+  const diagram = blocks.nth(5);
+  await diagram.hover();
+  await diagram.locator(".mdr-add").click();
+  await table
+    .locator('tr[data-mdr-src] textarea[aria-label="Comment on lines 10 to 13"]')
+    .waitFor({ timeout: 5_000 });
+
+  const secondItem = blocks.filter({ hasText: "second item" });
+  await secondItem.locator("li").hover();
+  const itemButton = secondItem.locator(".mdr-add");
+  assert.equal(await itemButton.getAttribute("aria-label"), "Comment on line 8");
+  await itemButton.click();
+  await table
+    .locator('tr[data-mdr-src] textarea[aria-label="Comment on line 8"]')
     .waitFor({ timeout: 5_000 });
 
   await page.evaluate(() => {

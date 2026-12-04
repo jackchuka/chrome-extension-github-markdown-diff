@@ -9,6 +9,8 @@ interface Point {
   block: HTMLElement;
   body: Element;
   line: number;
+  /** The rendered element the point is in, when one carries its source line. */
+  tagged?: HTMLElement;
 }
 
 /**
@@ -29,7 +31,7 @@ function pointLine(node: Node, offset: number, isEnd: boolean): Point | null {
   let line = Number(block.dataset.mdrLine) + Number(tagged.dataset.mdrLine);
   // Markdown tables put newlines between cells; each row is one line anyway.
   if (tagged.tagName !== "TR") line += textBefore(tagged, node, offset).split("\n").length - 1;
-  return { block, body, line };
+  return { block, body, line, tagged };
 }
 
 function textBefore(container: Node, node: Node, offset: number): string {
@@ -84,9 +86,47 @@ export function selectedLines(selection: Selection | null): SelectedLines | null
   return inOneHunk(first, last) ? { first, last } : null;
 }
 
-function label({ first, last }: SelectedLines): string {
+export function label({ first, last }: SelectedLines): string {
   const [from, to] = [lineNumber(first), lineNumber(last)];
   return from === to ? `Comment on line ${from}` : `Comment on lines ${from}–${to}`;
+}
+
+export interface HoveredLines {
+  block: HTMLElement;
+  from: number;
+  to: number;
+  /** Where the lines sit on screen, for lining a button up with them. */
+  rect: DOMRect;
+}
+
+/**
+ * The source lines under the pointer in a rendered block: the line of the
+ * character under it, or the whole block where nothing rendered carries a line
+ * (an image, a diagram).
+ */
+export function hoveredLines(x: number, y: number): HoveredLines | null {
+  const caret = document.caretPositionFromPoint(x, y);
+  if (!caret) return null;
+  const { offsetNode: node, offset } = caret;
+  const point = pointLine(node, offset, false);
+  if (!point) return null;
+  const { block, body, line, tagged } = point;
+  if (!tagged) {
+    const { x, y, width } = body.getBoundingClientRect();
+    return {
+      block,
+      from: line,
+      to: Number(block.dataset.mdrEnd),
+      rect: new DOMRect(x, y, width, 24),
+    };
+  }
+  const at = document.createRange();
+  at.setStart(node, offset);
+  const rect =
+    tagged.tagName !== "TR" && node instanceof Text
+      ? (at.getClientRects()[0] ?? tagged.getBoundingClientRect())
+      : tagged.getBoundingClientRect();
+  return { block, from: line, to: line, rect };
 }
 
 /**
