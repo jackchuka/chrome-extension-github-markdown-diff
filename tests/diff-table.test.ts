@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   collectSegments,
-  headCommit,
+  comparedCommits,
   isAddition,
   lineNumber,
   markdownTables,
+  removedLine,
   textCell,
 } from "@/lib/github/diff-table";
 
@@ -115,14 +116,40 @@ describe("collectSegments", () => {
   });
 });
 
-describe("headCommit", () => {
-  it("reads the head commit from embedded page data", () => {
-    const oid = "0123456789abcdef0123456789abcdef01234567";
-    document.body.innerHTML = `<script type="application/json">{"baseOid":"${"f".repeat(40)}","headOid":"${oid}"}</script>`;
-    expect(headCommit()).toBe(oid);
+describe("comparedCommits", () => {
+  const [base, head, older, newer] = ["a", "b", "c", "d"].map((c) => c.repeat(40));
+
+  it("reads the pull request's base and head from embedded page data", () => {
+    document.body.innerHTML = `<script type="application/json">{"baseOid":"${base}","headOid":"${head}"}</script>`;
+    expect(comparedCommits()).toEqual({ base, head });
   });
 
-  it("returns null when the page has no such data", () => {
-    expect(headCommit()).toBeNull();
+  it("prefers the ends of the commit range on view", () => {
+    document.body.innerHTML = `<script type="application/json">{"baseOid":"${base}","headOid":"${head}"}</script>
+      <script type="application/json">{"oldCommitOid":"${older}","newCommitOid":"${newer}"}</script>`;
+    expect(comparedCommits()).toEqual({ base: older, head: newer });
+  });
+
+  it("returns nulls when the page has no such data", () => {
+    expect(comparedCommits()).toEqual({ base: null, head: null });
+  });
+});
+
+describe("removedLine", () => {
+  it("reads a deleted line in the unified layout and the left half of a split row", () => {
+    mount("docs/guide.md", [
+      unifiedRow({ left: 4, text: "old", type: "deletion" }),
+      splitRow(
+        { left: 7, text: "before", type: "deletion" },
+        { right: 7, text: "after", type: "addition" },
+      ),
+      splitRow({ left: 8, text: "same" }, { right: 8, text: "same" }),
+    ]);
+    const rows = [...document.querySelectorAll("tbody > tr")];
+    expect(rows.map(removedLine)).toEqual([
+      { line: 4, text: "old" },
+      { line: 7, text: "before" },
+      null,
+    ]);
   });
 });

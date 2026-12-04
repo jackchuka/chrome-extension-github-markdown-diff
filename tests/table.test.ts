@@ -4,29 +4,39 @@ import { selectedLines } from "@/lib/render/selection";
 import { renderTable } from "@/lib/render/table";
 
 const COMMIT = "a".repeat(40);
+const BASE = "b".repeat(40);
 const options = { renderMermaid: false };
 
-type Row = [line: number, text: string, added?: boolean];
+/** A line of the new version, or with `removed`, a line of the old version the diff deletes. */
+type Row = [line: number, text: string, added?: boolean] | { removed: number; text: string };
 
-function mount(path: string, hunks: Row[][]): HTMLTableElement {
+const code = (text: string, type: string) =>
+  `<code data-diff-type="${type}"><div data-diff-text-inner="true">${text}</div></code>`;
+
+function rowHtml(row: Row): string {
+  if (!Array.isArray(row))
+    return `<tr>
+      <td data-diff-cell="line-number" data-diff-side="left">${row.removed}</td>
+      <td data-diff-cell="empty" data-diff-side="right"></td>
+      <td data-diff-cell="text" data-diff-side="left" data-line-number="${row.removed}">${code(row.text, "deletion")}</td>
+    </tr>`;
+  const [line, text, added] = row;
+  return `<tr>
+    <td data-diff-cell="line-number" data-diff-side="left">${line}</td>
+    <td data-diff-cell="line-number" data-diff-side="right">${line}</td>
+    <td data-diff-cell="text" data-diff-side="right" data-line-number="${line}">${code(text, added ? "addition" : "context")}</td>
+  </tr>`;
+}
+
+function mount(path: string, hunks: Row[][], base?: string): HTMLTableElement {
   const body = hunks
     .map((rows) => {
-      const header = `<tr><td colspan="3" data-diff-cell="hunk">@@ -${rows[0]![0]} +${rows[0]![0]} @@</td></tr>`;
-      return (
-        header +
-        rows
-          .map(
-            ([line, text, added]) => `<tr>
-              <td data-diff-cell="line-number" data-diff-side="left">${line}</td>
-              <td data-diff-cell="line-number" data-diff-side="right">${line}</td>
-              <td data-diff-cell="text" data-diff-side="right" data-line-number="${line}"><code data-diff-type="${added ? "addition" : "context"}"><div data-diff-text-inner="true">${text}</div></code></td>
-            </tr>`,
-          )
-          .join("")
-      );
+      const header = `<tr><td colspan="3" data-diff-cell="hunk">@@ hunk @@</td></tr>`;
+      return header + rows.map(rowHtml).join("");
     })
     .join("");
-  document.body.innerHTML = `<script type="application/json">{"headOid":"${COMMIT}"}</script>
+  const data = base ? `"baseOid":"${base}","headOid":"${COMMIT}"` : `"headOid":"${COMMIT}"`;
+  document.body.innerHTML = `<script type="application/json">{${data}}</script>
     <div id="diff-abc"><table aria-label="Diff for: ${path}"><tbody>${body}</tbody></table></div>`;
   return document.querySelector("table")!;
 }
@@ -37,21 +47,27 @@ const hunkOf = (source: string, from: number, to: number, added: number[] = []):
     .slice(from - 1, to)
     .map((text, index) => [from + index, text, added.includes(from + index)]);
 
-function serve(text: string | null) {
-  const fetch = vi.fn(async () =>
-    text === null ? new Response("", { status: 404 }) : new Response(text),
-  );
+/** Serves one text for every commit, or a text per commit. */
+function serve(text: string | null | Record<string, string>) {
+  const fetch = vi.fn(async (url: string) => {
+    const body =
+      text === null || typeof text === "string"
+        ? text
+        : (Object.entries(text).find(([commit]) => url.includes(commit))?.[1] ?? null);
+    return body === null ? new Response("", { status: 404 }) : new Response(body);
+  });
   vi.stubGlobal("fetch", fetch);
   return fetch;
 }
 
-/** Renders once the file has loaded, the way the content script retries on `onLoad`. */
+/** Renders once the files have loaded, the way the content script retries on `onLoad`. */
 async function render(table: HTMLTableElement, path: string) {
-  const loaded = new Promise<void>((resolve) => {
-    expect(renderTable(table, path, options, resolve)).toBe(false);
-  });
-  await loaded;
-  renderTable(table, path, options, () => {});
+  for (let attempt = 0; attempt < 5; attempt++) {
+    let done!: () => void;
+    const loaded = new Promise<void>((resolve) => (done = resolve));
+    if (renderTable(table, path, options, done)) break;
+    await loaded;
+  }
   return [...table.querySelectorAll<HTMLElement>("tr[data-mdr-block]")];
 }
 
@@ -81,7 +97,7 @@ describe("renderTable", () => {
     const path = uniquePath();
     const blocks = await render(mount(path, [hunkOf(source, 2, 5, [3])]), path);
     expect(blocks.map((row) => row.querySelector("th")?.textContent)).toEqual(["a", "b", "c", "d"]);
-    expect(blocks[1]!.hasAttribute("data-mdr-changed")).toBe(true);
+    expect(blocks[1]!.dataset.mdrChanged).toBe("added");
   });
 
   it("renders a table whose header is above the hunk and marks its changed rows", async () => {
@@ -128,6 +144,71 @@ describe("renderTable", () => {
     const path = uniquePath();
     const blocks = await render(mount(path, [hunkOf("# Title\n\nText", 1, 3)]), path);
     expect(blocks).toHaveLength(2);
+  });
+});
+
+describe("previous version", () => {
+  const before = "# Title\n\nOld text ![shot](shot.png)\n\nKept";
+  const after = "# Title\n\nNew text ![shot](shot.png)\n\nKept";
+  const rows: Row[] = [
+    [1, "# Title"],
+    [2, ""],
+    { removed: 3, text: "Old text ![shot](shot.png)" },
+    [3, "New text ![shot](shot.png)", true],
+    [4, ""],
+    [5, "Kept"],
+  ];
+
+  it("offers the old version of a changed block, resolved against the old commit", async () => {
+    serve({ [BASE]: before, [COMMIT]: after });
+    const path = uniquePath();
+    const blocks = await render(mount(path, [rows], BASE), path);
+    const changed = blocks.find((row) => row.textContent?.includes("New text"))!;
+    const panel = changed.querySelector<HTMLElement>(".mdr-previous")!;
+    expect(panel.hidden).toBe(true);
+    expect(panel.textContent).toContain("Old text");
+    expect(panel.querySelector("img")?.getAttribute("src")).toBe(
+      `/acme/docs/raw/${BASE}/docs/shot.png`,
+    );
+    expect(
+      changed.querySelector(".markdown-body:not(.mdr-previous *) img")?.getAttribute("src"),
+    ).toBe(`/acme/docs/raw/${COMMIT}/docs/shot.png`);
+    expect(changed.dataset.mdrChanged).toBe("modified");
+    changed.querySelector<HTMLButtonElement>(".mdr-prev")!.click();
+    expect(panel.hidden).toBe(false);
+  });
+
+  it("lists alt text changes the rendering hides", async () => {
+    const was = '# Title\n\n<img src="a.png" alt="old shot">';
+    const now = '# Title\n\n<img src="a.png" alt="new shot">';
+    serve({ [BASE]: was, [COMMIT]: now });
+    const path = uniquePath();
+    const hunk: Row[] = [
+      [1, "# Title"],
+      [2, ""],
+      { removed: 3, text: '&lt;img src="a.png" alt="old shot"&gt;' },
+      [3, '&lt;img src="a.png" alt="new shot"&gt;', true],
+    ];
+    const blocks = await render(mount(path, [hunk], BASE), path);
+    const list = blocks.at(-1)!.querySelector(".mdr-hidden")!;
+    expect(list.querySelector("dt")?.textContent).toBe("Image alt text");
+    expect(list.querySelector("del")?.textContent).toBe("old");
+    expect(list.querySelector("ins")?.textContent).toBe("new");
+  });
+
+  it("offers nothing for unchanged blocks", async () => {
+    serve({ [BASE]: before, [COMMIT]: after });
+    const path = uniquePath();
+    const blocks = await render(mount(path, [rows], BASE), path);
+    const kept = blocks.filter((row) => !row.textContent?.includes("New text"));
+    expect(kept.some((row) => row.querySelector(".mdr-prev"))).toBe(false);
+  });
+
+  it("offers nothing when the old file does not match the removed lines", async () => {
+    serve({ [BASE]: "something else", [COMMIT]: after });
+    const path = uniquePath();
+    const blocks = await render(mount(path, [rows], BASE), path);
+    expect(blocks.some((row) => row.querySelector(".mdr-prev"))).toBe(false);
   });
 });
 

@@ -164,13 +164,42 @@ export async function openCommentForm(first: Element, last: Element): Promise<bo
   return false;
 }
 
-/** Commit that the pull request's new side points at, read from the page's embedded data. */
-export function headCommit(root: ParentNode = document): string | null {
-  for (const script of root.querySelectorAll('script[type="application/json"]')) {
-    const match = /"headOid"\s*:\s*"([0-9a-f]{40})"/.exec(script.textContent ?? "");
-    if (match) return match[1]!;
+function embeddedOid(root: ParentNode, keys: string[]): string | null {
+  const scripts = [...root.querySelectorAll('script[type="application/json"]')];
+  for (const key of keys) {
+    const pattern = new RegExp(`"${key}"\\s*:\\s*"([0-9a-f]{40})"`);
+    for (const script of scripts) {
+      const match = pattern.exec(script.textContent ?? "");
+      if (match) return match[1]!;
+    }
   }
   return null;
+}
+
+/**
+ * Commits the diff compares, read from the page's embedded data: the ends of
+ * the range on view, which differ from the pull request's base and head when
+ * only some of its commits are shown.
+ */
+export function comparedCommits(root: ParentNode = document): {
+  base: string | null;
+  head: string | null;
+} {
+  return {
+    base: embeddedOid(root, ["oldCommitOid", "baseOid"]),
+    head: embeddedOid(root, ["newCommitOid", "headOid"]),
+  };
+}
+
+/** The line of the old version that a row removes, in both layouts, with its text. */
+export function removedLine(row: Element): { line: number; text: string } | null {
+  const cell = row.querySelector<HTMLTableCellElement>(
+    ':scope > td[data-diff-cell="text"][data-diff-side="left"]',
+  );
+  if (!cell?.querySelector('code[data-diff-type="deletion"]')) return null;
+  const line = Number(cell.dataset.lineNumber);
+  const text = cell.querySelector("[data-diff-text-inner]")?.textContent;
+  return line > 0 && text != null ? { line, text } : null;
 }
 
 export function repository(
