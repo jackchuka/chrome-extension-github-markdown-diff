@@ -105,6 +105,21 @@ try {
     .waitFor({ timeout: 5_000 });
   assert.equal(await selectionButton.count(), 0, "the button goes once the form opens");
 
+  await page.evaluate(() => {
+    const item = [...document.querySelectorAll("tr[data-mdr-block] li")][1];
+    const range = document.createRange();
+    range.setStart(item.firstChild, 0);
+    range.setEnd(item.firstChild, 6);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+  });
+  await selectionButton.waitFor({ timeout: 5_000 });
+  assert.equal(await selectionButton.textContent(), "Comment on line 8");
+  await selectionButton.click();
+  await table
+    .locator('tr[data-mdr-src] textarea[aria-label="Comment on line 8"]')
+    .waitFor({ timeout: 5_000 });
+
   const toggle = page.locator(".mdr-toggle");
   assert.equal(await toggle.getAttribute("aria-pressed"), "true");
   await toggle.click();

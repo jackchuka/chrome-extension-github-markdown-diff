@@ -128,17 +128,21 @@ function click(target: Element, init: MouseEventInit = {}): void {
 }
 
 /**
- * Opens GitHub's own comment form by driving its hover button. When the block
- * spans several lines, they are selected first the way a reader would (click
- * the first line number, shift-click the last) so the comment covers the range.
+ * Opens GitHub's own comment form by driving its hover button. The lines are
+ * selected first the way a reader would (click the first line number,
+ * shift-click the last) so the comment covers exactly them.
  */
 export async function openCommentForm(first: Element, last: Element): Promise<boolean> {
   const cell = textCell(last);
   if (!cell) return false;
   const [from, to] = [numberCell(first), numberCell(last)];
-  if (first !== last && from && to) {
+  // Clicking the first line number even for one line replaces a range the page
+  // still holds from an earlier comment, which the form would otherwise cover.
+  if (from) {
     click(from);
     await sleep(50);
+  }
+  if (first !== last && to) {
     click(to, { shiftKey: true });
     await sleep(50);
   }
