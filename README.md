@@ -11,7 +11,7 @@ Comments, suggestions and threads keep working because they are still GitHub's.
 [![Chrome Web Store](https://img.shields.io/chrome-web-store/v/gbgmbhpmjodoidpbgceiimnbelnlbnen)](https://chromewebstore.google.com/detail/gbgmbhpmjodoidpbgceiimnbelnlbnen)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-<img src="assets/screenshot.png" alt="A pull request diff where a Markdown file is shown as rendered text with a diagram and line numbers, while the code file below it is an ordinary diff." width="860">
+<img src="assets/screenshot.png" alt="A pull request diff where a Markdown file is shown as rendered text with a diagram and line numbers, and a comment button sits next to the hovered line of a code block, while the code file below it is an ordinary diff." width="860">
 
 [Features](#features) · [Installation](#installation) · [Settings](#settings) · [How it works](#how-it-works) · [Limits](#limits)
 
