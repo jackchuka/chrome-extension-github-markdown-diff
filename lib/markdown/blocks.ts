@@ -35,11 +35,25 @@ function headingText(inline: Token | undefined): string {
     .join("");
 }
 
-/** Tags each table row with its line relative to the block, so changed rows can be marked. */
-function markRows(tokens: Token[], base: number): void {
+const LINE_TAGGED = new Set([
+  "paragraph_open",
+  "heading_open",
+  "list_item_open",
+  "tr_open",
+  "code_block",
+]);
+
+/**
+ * Tags rendered elements with their first source line relative to the block,
+ * so a changed table row can be marked and a text selection mapped back to the
+ * lines it covers. The content of a fence starts on the line after it.
+ */
+function markLines(tokens: Token[], base: number): void {
   for (const token of tokens) {
-    if (token.type === "tr_open" && token.map)
-      token.attrSet("data-mdr-line", String(token.map[0] - base));
+    if (!token.map) continue;
+    const line = token.map[0] - base;
+    if (LINE_TAGGED.has(token.type)) token.attrSet("data-mdr-line", String(line));
+    else if (token.type === "fence") token.attrSet("data-mdr-line", String(line + 1));
   }
 }
 
@@ -68,7 +82,6 @@ export function toBlocks(lines: string[], atFileStart = true): Block[] {
 
     const last = token.nesting === 1 ? closeIndex(tokens, i) : i;
     const slice = tokens.slice(i, last + 1);
-    if (token.type === "table_open" && token.map) markRows(slice, token.map[0]);
     i = last;
     if (!token.map) continue;
     const [start, end] = [token.map[0] + offset, token.map[1] + offset];
@@ -85,6 +98,7 @@ export function toBlocks(lines: string[], atFileStart = true): Block[] {
         const open = Object.assign(Object.create(Object.getPrototypeOf(token)), token) as Token;
         if (token.type === "ordered_list_open") open.attrs = [["start", String(number++)]];
         if (item.map) {
+          markLines(slice.slice(k, itemEnd + 1), item.map[0]);
           blocks.push({
             start: item.map[0] + offset,
             end: item.map[1] + offset,
@@ -96,6 +110,7 @@ export function toBlocks(lines: string[], atFileStart = true): Block[] {
         k = itemEnd;
       }
     } else {
+      markLines(slice, token.map[0]);
       blocks.push({
         start,
         end,

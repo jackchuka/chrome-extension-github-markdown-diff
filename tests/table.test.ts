@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { lineNumber } from "@/lib/github/diff-table";
+import { selectedLines } from "@/lib/render/selection";
 import { renderTable } from "@/lib/render/table";
 
 const COMMIT = "a".repeat(40);
@@ -115,9 +117,9 @@ describe("renderTable", () => {
     serve("something else");
     const path = uniquePath();
     const blocks = await render(mount(path, [hunkOf("# Title\n\nText", 1, 3)]), path);
-    expect(blocks.map((row) => row.querySelector(".markdown-body")?.innerHTML.trim())).toEqual([
-      '<h1 data-mdr-slug="title">Title</h1>',
-      "<p>Text</p>",
+    expect(blocks.map((row) => row.querySelector(".markdown-body")?.textContent?.trim())).toEqual([
+      "Title",
+      "Text",
     ]);
   });
 
@@ -126,5 +128,90 @@ describe("renderTable", () => {
     const path = uniquePath();
     const blocks = await render(mount(path, [hunkOf("# Title\n\nText", 1, 3)]), path);
     expect(blocks).toHaveLength(2);
+  });
+});
+
+describe("selectedLines", () => {
+  const source = [
+    "# Title",
+    "",
+    "First line of a paragraph",
+    "second line",
+    "third line",
+    "",
+    "| k | v |",
+    "|---|---|",
+    "| a | 1 |",
+    "| b | 2 |",
+    "",
+    "```ts",
+    "one();",
+    "two();",
+    "```",
+  ].join("\n");
+
+  /** The point `shift` characters into the first occurrence of `text` in the rendered blocks. */
+  function at(root: Element, text: string, shift = 0): [Node, number] {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const index = node.textContent?.indexOf(text) ?? -1;
+      if (index >= 0 && node.parentElement?.closest(".markdown-body")) return [node, index + shift];
+    }
+    throw new Error(`no text ${text}`);
+  }
+
+  function select(start: [Node, number], end: [Node, number]) {
+    const range = document.createRange();
+    range.setStart(...start);
+    range.setEnd(...end);
+    const selection = document.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    const lines = selectedLines(selection);
+    return lines && [lineNumber(lines.first), lineNumber(lines.last)];
+  }
+
+  async function rendered(hunks: Row[][]) {
+    serve(source);
+    const path = uniquePath();
+    const table = mount(path, hunks);
+    await render(table, path);
+    return table;
+  }
+
+  it("maps a selection inside a paragraph to the source line it is on", async () => {
+    const table = await rendered([hunkOf(source, 1, 15)]);
+    expect(select(at(table, "second line", 3), at(table, "second line", 8))).toEqual(["4", "4"]);
+  });
+
+  it("maps a selection across blocks to the lines between its ends", async () => {
+    const table = await rendered([hunkOf(source, 1, 15)]);
+    expect(select(at(table, "third line"), at(table, "two();", 2))).toEqual(["5", "14"]);
+  });
+
+  it("maps a table row to its own line", async () => {
+    const table = await rendered([hunkOf(source, 1, 15)]);
+    expect(select(at(table, "b"), at(table, "b", 1))).toEqual(["10", "10"]);
+  });
+
+  it("leaves out the next block when the selection ends at its start", async () => {
+    const table = await rendered([hunkOf(source, 1, 15)]);
+    const next = table.querySelectorAll("tr[data-mdr-block]")[2]!;
+    expect(select(at(table, "First line"), [next, 0])).toEqual(["3", "5"]);
+  });
+
+  it("keeps to the lines the diff shows", async () => {
+    const table = await rendered([hunkOf(source, 4, 9)]);
+    expect(select(at(table, "First line"), at(table, "1", 1))).toEqual(["4", "9"]);
+  });
+
+  it("maps a selection within one line when another hunk follows", async () => {
+    const table = await rendered([hunkOf(source, 3, 5), hunkOf(source, 12, 15)]);
+    expect(select(at(table, "second line", 3), at(table, "second line", 8))).toEqual(["4", "4"]);
+  });
+
+  it("refuses a selection that spans two hunks", async () => {
+    const table = await rendered([hunkOf(source, 3, 5), hunkOf(source, 12, 15)]);
+    expect(select(at(table, "First line"), at(table, "two();", 2))).toBeNull();
   });
 });

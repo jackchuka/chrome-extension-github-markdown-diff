@@ -49,7 +49,7 @@ export function splitFrontMatter(
     entries: items.map(({ start, end, key, value }) => ({
       start,
       end,
-      html: `<table class="mdr-front-matter"><tbody><tr><th>${escapeHtml(key)}</th><td>${escapeHtml(value)}</td></tr></tbody></table>`,
+      html: `<table class="mdr-front-matter"><tbody><tr data-mdr-line="0"><th>${escapeHtml(key)}</th><td data-mdr-line="0">${escapeHtml(value)}</td></tr></tbody></table>`,
     })),
   };
 }

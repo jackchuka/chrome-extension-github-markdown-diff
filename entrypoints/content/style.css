@@ -186,3 +186,18 @@ html[data-mdr-changes="off"]
 html[data-mdr-numbers="off"] .mdr-num {
   display: none;
 }
+
+.mdr-comment-selection {
+  position: absolute;
+  z-index: 100;
+  padding: 4px 12px;
+  border: 1px solid var(--borderColor-default, #d1d9e0);
+  border-radius: 6px;
+  background: var(--bgColor-accent-emphasis, #0969da);
+  color: var(--fgColor-onEmphasis, #fff);
+  font-size: 14px;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: var(--shadow-floating-small, 0 1px 3px rgba(31, 35, 40, 0.12));
+}

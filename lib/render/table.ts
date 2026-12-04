@@ -48,7 +48,9 @@ export function resetPage(everyone = false): void {
     ? `${TABLE}[data-mdr], ${TABLE}[data-mdr-owner], ${TABLE}:has(> tbody > tr[data-mdr-block])`
     : `${TABLE}[data-mdr-owner="${INSTANCE}"]`;
   document.querySelectorAll<HTMLTableElement>(tables).forEach(resetTable);
-  const toggles = everyone ? ".mdr-toggle" : `.mdr-toggle[data-mdr-owner="${INSTANCE}"]`;
+  const toggles = everyone
+    ? ".mdr-toggle, .mdr-comment-selection"
+    : `:is(.mdr-toggle, .mdr-comment-selection)[data-mdr-owner="${INSTANCE}"]`;
   document.querySelectorAll(toggles).forEach((toggle) => toggle.remove());
 }
 

@@ -7,6 +7,7 @@ import {
   openCommentForm,
 } from "../github/diff-table";
 import type { Block } from "../markdown/blocks";
+import { hoveredLines, label } from "./selection";
 import { resolveUrls, type UrlContext } from "./urls";
 
 const PLUS_ICON =
@@ -48,6 +49,8 @@ export function createBlockRow({
   const row = document.createElement("tr");
   row.setAttribute("data-mdr-block", "");
   row.setAttribute("data-mdr-kind", block.kind);
+  row.dataset.mdrLine = String(line);
+  row.dataset.mdrEnd = String(line + block.end - block.start - 1);
   if (changed) row.setAttribute("data-mdr-changed", "");
 
   const cell = document.createElement("td");
@@ -63,7 +66,8 @@ export function createBlockRow({
   add.className = "mdr-add";
   add.setAttribute("aria-label", "Add comment");
   add.innerHTML = PLUS_ICON;
-  add.addEventListener("click", () => void openCommentForm(first, last));
+  let target = { first, last };
+  add.addEventListener("click", () => void openCommentForm(target.first, target.last));
 
   const body = document.createElement("div");
   body.className = "markdown-body";
@@ -81,5 +85,23 @@ export function createBlockRow({
 
   cell.append(number, add, body);
   row.append(cell);
+  // The button follows the source line under the pointer, so one line of a
+  // block can be commented on without selecting it.
+  row.addEventListener("mousemove", (event) => {
+    if (add.contains(event.target as Node)) return;
+    const hovered = hoveredLines(event.clientX, event.clientY);
+    if (!hovered || hovered.block !== row) return;
+    const own = rows.filter((source) => {
+      const number = Number(lineNumber(source));
+      return number >= hovered.from && number <= hovered.to;
+    });
+    add.style.visibility = own.length > 0 ? "" : "hidden";
+    if (own.length === 0) return;
+    target = { first: own[0]!, last: own.at(-1)! };
+    add.setAttribute("aria-label", label(target));
+    const size = add.offsetHeight || 22;
+    const top = hovered.rect.top - cell.getBoundingClientRect().top;
+    add.style.top = `${top + Math.max(0, (hovered.rect.height - size) / 2)}px`;
+  });
   return row;
 }

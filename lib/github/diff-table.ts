@@ -92,6 +92,27 @@ export function collectSegments(table: HTMLTableElement): {
   return { segments, hunkRows, deletedRows, isNewFile };
 }
 
+/** Source rows of the new version, by line number. */
+export function rowsByLine(table: HTMLTableElement): Map<number, HTMLTableRowElement> {
+  const rows = new Map<number, HTMLTableRowElement>();
+  for (const row of table.tBodies[0]?.rows ?? []) {
+    if (row.hasAttribute("data-mdr-block") || lineText(row) === null) continue;
+    rows.set(Number(lineNumber(row)), row);
+  }
+  return rows;
+}
+
+/**
+ * GitHub's own line selection can span hunks, but such a comment would cover
+ * lines the diff hides between them, so a comment from a selection keeps to one.
+ */
+export function inOneHunk(first: Element, last: Element): boolean {
+  for (let row: Element | null = first; row && row !== last; row = row.nextElementSibling) {
+    if (row.querySelector(':scope > td[data-diff-cell="hunk"]')) return false;
+  }
+  return true;
+}
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function numberCell(row: Element): HTMLTableCellElement | null {
@@ -107,17 +128,21 @@ function click(target: Element, init: MouseEventInit = {}): void {
 }
 
 /**
- * Opens GitHub's own comment form by driving its hover button. When the block
- * spans several lines, they are selected first the way a reader would (click
- * the first line number, shift-click the last) so the comment covers the range.
+ * Opens GitHub's own comment form by driving its hover button. The lines are
+ * selected first the way a reader would (click the first line number,
+ * shift-click the last) so the comment covers exactly them.
  */
 export async function openCommentForm(first: Element, last: Element): Promise<boolean> {
   const cell = textCell(last);
   if (!cell) return false;
   const [from, to] = [numberCell(first), numberCell(last)];
-  if (first !== last && from && to) {
+  // Clicking the first line number even for one line replaces a range the page
+  // still holds from an earlier comment, which the form would otherwise cover.
+  if (from) {
     click(from);
     await sleep(50);
+  }
+  if (first !== last && to) {
     click(to, { shiftKey: true });
     await sleep(50);
   }

@@ -21,14 +21,14 @@ Comments, suggestions and threads keep working because they are still GitHub's.
 
 GitHub gives you two ways to read a Markdown change, and neither works for review. The rich diff renders the document but does not let you comment on it. The source diff lets you comment, but a long design document is hard to read as raw Markdown, especially when each paragraph is a single line.
 
-**Rendered Markdown Diff** shows the rendered document where the source diff was and keeps the `+` button next to every block. Pressing it opens GitHub's native comment form on the matching source lines, so reviews, suggestions, replies and resolving behave exactly as they always do.
+**Rendered Markdown Diff** shows the rendered document where the source diff was and keeps a `+` button next to every line. Pressing it opens GitHub's native comment form on that source line, and selecting text comments on the lines it covers, so reviews, suggestions, replies and resolving behave exactly as they always do.
 
 Independent extension, not affiliated with GitHub.
 
 ## Features
 
 - **Rendered in place** — `.md`, `.mdx` and `.markdown` files in "Files changed", in both unified and split layouts. Other files are left untouched.
-- **Native comments** — the `+` button drives GitHub's own comment form; a block that spans several lines gets a multi-line comment. No token, no API calls.
+- **Native comments** — the `+` button follows the pointer to the source line under it, even inside a wrapped paragraph or a nested list, and drives GitHub's own comment form. Select text to comment on a range of lines. No token, no API calls.
 - **Source line numbers** — every block shows the lines it was rendered from.
 - **Change marks** — added lines are highlighted in modified files, deleted lines stay visible.
 - **Mermaid diagrams** — rendered inline; the library is loaded only on pages that contain a diagram.
@@ -74,7 +74,6 @@ Raw HTML inside Markdown is sanitized before it is shown.
 
 ## Limits
 
-- A comment covers the whole block. Switch to the source view to pick a single line inside a block.
 - Modified files show the new version of the changed hunks.
 - Not rendered the way GitHub does: alerts (`> [!NOTE]`), task lists, footnotes, math, emoji shortcodes, `#123` / `@user` autolinks.
 - Only `github.com` is supported, not GitHub Enterprise hosts.
