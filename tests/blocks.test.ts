@@ -56,6 +56,33 @@ describe("toBlocks", () => {
     expect(blocks[0]!.html).toContain('<tr data-mdr-line="1">\n<td><code>b.md</code>');
   });
 
+  it("renders code cut off above the hunk as code and the lines after its closing fence as Markdown", () => {
+    const blocks = toBlocks(lines("  );\n  ```\n  \n  Text with `code`.\n- next item"), false);
+    expect(blocks.map(({ start, end }) => [start, end])).toEqual([
+      [0, 2],
+      [3, 4],
+      [4, 5],
+    ]);
+    expect(blocks[0]!.html).toBe("<pre><code>);\n</code></pre>\n");
+    expect(blocks[1]!.html).toContain("<p>Text with <code>code</code>.</p>");
+  });
+
+  it("takes a bare fence as closing when the next fence names a language", () => {
+    const blocks = toBlocks(lines("a();\n```\n\n```ts\nb();\n```"), false);
+    expect(blocks.map(({ start, end, fence }) => [start, end, fence])).toEqual([
+      [0, 2, false],
+      [3, 6, true],
+    ]);
+  });
+
+  it("keeps a bare fence as opening when the fences pair up", () => {
+    const blocks = toBlocks(lines("Text\n```\ncode\n```"), false);
+    expect(blocks.map(({ start, end }) => [start, end])).toEqual([
+      [0, 1],
+      [1, 4],
+    ]);
+  });
+
   it("tags table rows with their line within the block", () => {
     const [table] = toBlocks(lines("| a | b |\n|---|---|\n| 1 | 2 |"));
     expect(table!.html).toContain('<tr data-mdr-line="0">');

@@ -75,6 +75,35 @@ function tableTail(lines: string[], env: Parameters<typeof md.parse>[1]): Block 
   return { start: 0, end, html, kind: "block", fence: false };
 }
 
+const FENCE = /^(\s*)(`{3,}|~{3,})(.*)$/;
+
+/**
+ * A hunk that starts inside a fenced code block shows the closing fence
+ * first, which markdown-it would read as an opening one, turning the rest of
+ * the hunk into code. A bare fence is taken as closing when the next fence
+ * names a language (a closing fence cannot) or no fence closes it.
+ */
+function fenceTail(lines: string[], env: Parameters<typeof md.parse>[1]): Block | null {
+  const fences = lines.flatMap((line, index) => {
+    const match = FENCE.exec(line);
+    if (!match) return [];
+    const [, indent, marker, info] = match;
+    if (marker![0] === "`" && info!.includes("`")) return [];
+    return [{ index, indent: indent!.length, marker: marker!, info: info!.trim() }];
+  });
+  const [first, next] = fences;
+  if (!first || first.info !== "") return null;
+  if (next && next.info === "" && fences.length % 2 === 0) return null;
+  const end = first.index + 1;
+  const body = lines
+    .slice(0, end)
+    .map((line) => line.replace(new RegExp(`^ {0,${first.indent}}`), ""));
+  const tokens = md.parse([first.marker, ...body].join("\n"), env);
+  if (tokens.length !== 1 || tokens[0]!.type !== "fence") return null;
+  const html = sanitize(md.renderer.render(tokens, md.options, env));
+  return { start: 0, end, html, kind: "block", fence: false };
+}
+
 export function toBlocks(lines: string[], atFileStart = true): Block[] {
   const blocks: Block[] = [];
   let offset = 0;
@@ -85,7 +114,8 @@ export function toBlocks(lines: string[], atFileStart = true): Block[] {
   }
 
   const env = {};
-  const tail = !atFileStart && offset === 0 ? tableTail(lines, env) : null;
+  const tail =
+    !atFileStart && offset === 0 ? (tableTail(lines, env) ?? fenceTail(lines, env)) : null;
   if (tail) {
     blocks.push(tail);
     offset = tail.end;
