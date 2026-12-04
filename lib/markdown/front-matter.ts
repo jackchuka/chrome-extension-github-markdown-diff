@@ -7,8 +7,14 @@ export interface FrontMatterEntry {
   html: string;
 }
 
-const KEY_LINE = /^([\w-]+):(?:\s+(.*))?$/;
+const KEY_LINE = /^("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[\w@./-]+)\s*:(?:\s+(.*))?$/;
 const VALUE_LINE = /^(\s|- )/;
+
+function unquote(key: string): string {
+  if (key.startsWith('"')) return key.slice(1, -1).replace(/\\(.)/g, "$1");
+  if (key.startsWith("'")) return key.slice(1, -1).replaceAll("''", "'");
+  return key;
+}
 
 /**
  * Finds front matter in a run of lines and returns one entry per key, so a
@@ -38,8 +44,14 @@ export function splitFrontMatter(
     const match = KEY_LINE.exec(line);
     const last = items.at(-1);
     if (match)
-      items.push({ start: from + i, end: from + i + 1, key: match[1]!, value: match[2] ?? "" });
-    else if (last) {
+      items.push({
+        start: from + i,
+        end: from + i + 1,
+        key: unquote(match[1]!),
+        value: match[2] ?? "",
+      });
+    else if (!last) items.push({ start: from + i, end: from + i + 1, key: "", value: line });
+    else {
       last.value = last.value ? `${last.value}\n${line}` : line;
       last.end = from + i + 1;
     }

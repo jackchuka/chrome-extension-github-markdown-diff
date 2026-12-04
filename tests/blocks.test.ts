@@ -36,6 +36,26 @@ describe("toBlocks", () => {
     expect(blocks[1]!.html).toContain("<th>tags</th><td>  - a</td>");
   });
 
+  it("renders front matter keys that are quoted or hold scoped package names", () => {
+    const blocks = toBlocks(
+      lines("---\n\"@scope/pkg\": patch\n'it''s': x\n@scope/other: minor\n---\n\nBody"),
+    );
+    expect(blocks.map(({ start, end }) => [start, end])).toEqual([
+      [1, 2],
+      [2, 3],
+      [3, 4],
+      [6, 7],
+    ]);
+    expect(blocks[0]!.html).toContain("<th>@scope/pkg</th><td>patch</td>");
+    expect(blocks[1]!.html).toContain("<th>it's</th><td>x</td>");
+    expect(blocks[2]!.html).toContain("<th>@scope/other</th><td>minor</td>");
+  });
+
+  it("keeps a front matter line it cannot read as a key", () => {
+    const [first] = toBlocks(lines("---\n? complex\n---"));
+    expect(first!.html).toContain("<td>? complex</td>");
+  });
+
   it("recognizes the tail of front matter in a hunk that starts below the first line", () => {
     const blocks = toBlocks(lines("title: x\ntags: [docs]\n---\nBody"), false);
     expect(blocks.map(({ start, end }) => [start, end])).toEqual([
