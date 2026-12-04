@@ -66,6 +66,8 @@ Click the extension's toolbar icon. Changes apply to open pull request tabs imme
 
 The extension never removes GitHub's diff. It hides the code of each source line and inserts a rendered block above it, so the threads and forms GitHub attaches to a line still appear, right under the rendered text.
 
+To tell which Markdown block a line belongs to when a hunk starts or ends partway through one (front matter, a table, a code block), the extension reads the file at the pull request's head commit from `github.com`, which serves it from `raw.githubusercontent.com`. If the file cannot be read, each hunk is rendered on its own.
+
 Everything runs in the page. Nothing is sent anywhere and no data is collected. The permissions are access to `github.com`, `scripting` (to load the diagram library into a tab when needed) and `storage` (for the settings above).
 
 Raw HTML inside Markdown is sanitized before it is shown.

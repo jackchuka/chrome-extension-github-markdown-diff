@@ -27,8 +27,10 @@ function highlight(body: Element, rows: HTMLTableRowElement[]): void {
 
 export interface BlockRowOptions {
   block: Block;
-  /** Source rows the block was rendered from. */
+  /** Rows of the block's source lines that the diff shows; a block may be partly in view. */
   rows: HTMLTableRowElement[];
+  /** One-based file line of the block's first source line. */
+  line: number;
   changed: boolean;
   urls: UrlContext | null;
 }
@@ -36,6 +38,7 @@ export interface BlockRowOptions {
 export function createBlockRow({
   block,
   rows,
+  line,
   changed,
   urls,
 }: BlockRowOptions): HTMLTableRowElement {
@@ -66,10 +69,12 @@ export function createBlockRow({
   body.className = "markdown-body";
   body.innerHTML = block.html;
   if (urls) resolveUrls(body, urls);
-  if (block.fence) highlight(body, rows);
+  // GitHub's colors can stand in for the code only when every line of it is in view.
+  if (block.fence && rows.length === block.end - block.start) highlight(body, rows);
   if (changed) {
+    const rowAt = new Map(rows.map((source) => [Number(lineNumber(source)), source]));
     for (const tr of body.querySelectorAll<HTMLElement>("tr[data-mdr-line]")) {
-      const source = rows[Number(tr.dataset.mdrLine)];
+      const source = rowAt.get(line + Number(tr.dataset.mdrLine));
       if (source && isAddition(source)) tr.setAttribute("data-mdr-changed", "");
     }
   }

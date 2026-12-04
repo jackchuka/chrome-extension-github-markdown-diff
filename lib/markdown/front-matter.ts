@@ -8,7 +8,6 @@ export interface FrontMatterEntry {
 }
 
 const KEY_LINE = /^("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[\w@./-]+)\s*:(?:\s+(.*))?$/;
-const VALUE_LINE = /^(\s|- )/;
 
 function unquote(key: string): string {
   if (key.startsWith('"')) return key.slice(1, -1).replace(/\\(.)/g, "$1");
@@ -17,27 +16,16 @@ function unquote(key: string): string {
 }
 
 /**
- * Finds front matter in a run of lines and returns one entry per key, so a
- * changed key is marked on its own. At the start of the file the run must open
- * with `---`. A diff hunk that starts further down may hold only the tail of the
- * front matter: that is accepted when the run starts with a key and every line
- * up to the closing `---` reads as YAML.
+ * Finds front matter at the top of a file and returns one entry per key, so a
+ * changed key is marked on its own.
  */
 export function splitFrontMatter(
   lines: string[],
-  atFileStart: boolean,
 ): { end: number; entries: FrontMatterEntry[] } | null {
-  const from = atFileStart ? 1 : 0;
-  if (atFileStart && lines[0]?.trim() !== "---") return null;
-  const close = lines.findIndex((line, i) => i >= from && line.trim() === "---");
+  if (lines[0]?.trim() !== "---") return null;
+  const close = lines.findIndex((line, i) => i > 0 && line.trim() === "---");
   if (close < 0) return null;
-  const body = lines.slice(from, close);
-  if (
-    !atFileStart &&
-    (!KEY_LINE.test(body[0] ?? "") ||
-      !body.every((line) => KEY_LINE.test(line) || VALUE_LINE.test(line)))
-  )
-    return null;
+  const body = lines.slice(1, close);
 
   const items: { start: number; end: number; key: string; value: string }[] = [];
   body.forEach((line, i) => {
@@ -45,15 +33,15 @@ export function splitFrontMatter(
     const last = items.at(-1);
     if (match)
       items.push({
-        start: from + i,
-        end: from + i + 1,
+        start: 1 + i,
+        end: 2 + i,
         key: unquote(match[1]!),
         value: match[2] ?? "",
       });
-    else if (!last) items.push({ start: from + i, end: from + i + 1, key: "", value: line });
+    else if (!last) items.push({ start: 1 + i, end: 2 + i, key: "", value: line });
     else {
       last.value = last.value ? `${last.value}\n${line}` : line;
-      last.end = from + i + 1;
+      last.end = 2 + i;
     }
   });
   return {
