@@ -28,7 +28,7 @@
   "dependencies": {
     "dompurify": "^3.5.0",
     "markdown-it": "^15.0.3",
-    "mermaid": "^12.4.0"
+    "mermaid": "^12.4.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
