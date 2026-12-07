@@ -67,6 +67,13 @@ tr[data-mdr-block][data-mdr-changed] > td::before {
   width: 76px;
   background: var(--diffBlob-additionNum-bgColor, var(--diffBlob-addition-bgColor-num, #aceebb));
 }
+/* A block that replaces lines of the old version is a modification, not an addition. */
+tr[data-mdr-block][data-mdr-changed="modified"] > td {
+  background: var(--bgColor-attention-muted, rgba(212, 167, 44, 0.2));
+}
+tr[data-mdr-block][data-mdr-changed="modified"] > td::before {
+  background: var(--bgColor-attention-muted, rgba(212, 167, 44, 0.2));
+}
 /* A table tints only its changed rows, so a one-row edit stays easy to spot. */
 tr[data-mdr-block][data-mdr-changed]:has(tr[data-mdr-changed]) > td {
   background: transparent;
@@ -74,9 +81,20 @@ tr[data-mdr-block][data-mdr-changed]:has(tr[data-mdr-changed]) > td {
 html:not([data-mdr-changes="off"]) tr[data-mdr-block] .markdown-body tr[data-mdr-changed] > * {
   background: var(--diffBlob-additionLine-bgColor, var(--diffBlob-addition-bgColor-line, #dafbe1));
 }
-/* Selected source lines are hidden, so show the selection on the block rendered from them. */
+html:not([data-mdr-changes="off"])
+  tr[data-mdr-block][data-mdr-changed="modified"]
+  .markdown-body
+  tr[data-mdr-changed]
+  > * {
+  background: var(--bgColor-attention-muted, rgba(212, 167, 44, 0.2));
+}
+/*
+ * Selected source lines are hidden, so show the selection on the block rendered
+ * from them. An outline, because the attention color already marks modified blocks.
+ */
 table[data-mdr="on"] tr[data-mdr-block]:has(+ tr[data-mdr-src][data-row-selected="true"]) > td {
-  background: var(--bgColor-attention-muted, rgba(187, 128, 9, 0.15));
+  outline: 2px solid var(--borderColor-accent-emphasis, #0969da);
+  outline-offset: -2px;
 }
 tr[data-mdr-block] .markdown-body {
   max-width: 980px;
@@ -200,4 +218,80 @@ html[data-mdr-numbers="off"] .mdr-num {
   white-space: nowrap;
   cursor: pointer;
   box-shadow: var(--shadow-floating-small, 0 1px 3px rgba(31, 35, 40, 0.12));
+}
+
+/* The old version of a changed block, shown on demand above the new one. */
+.mdr-previous {
+  max-width: 980px;
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--diffBlob-deletionLine-bgColor, var(--diffBlob-deletion-bgColor-line, #ffebe9));
+}
+.mdr-previous .markdown-body {
+  background: transparent;
+}
+.mdr-prev {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  padding: 0 8px;
+  border: 1px solid var(--borderColor-default, #d1d9e0);
+  border-radius: 6px;
+  background: var(--bgColor-default, #fff);
+  color: var(--fgColor-muted, #59636e);
+  font-size: 12px;
+  line-height: 22px;
+  cursor: pointer;
+}
+.mdr-prev:hover,
+.mdr-prev[aria-expanded="true"] {
+  color: var(--fgColor-default, #1f2328);
+}
+html[data-mdr-changes="off"] .mdr-prev,
+html[data-mdr-changes="off"] .mdr-previous {
+  display: none;
+}
+
+/* Edits the rendering hides, such as an image's alt text or a link's URL. */
+.mdr-hidden {
+  max-width: 980px;
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.mdr-hidden dt {
+  color: var(--fgColor-muted, #59636e);
+  font-weight: 600;
+}
+.mdr-hidden dd {
+  margin: 2px 0 6px;
+}
+.mdr-hidden-del,
+.mdr-hidden-ins {
+  padding: 2px 8px;
+  border-radius: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mdr-hidden-del {
+  background: var(--diffBlob-deletionLine-bgColor, var(--diffBlob-deletion-bgColor-line, #ffebe9));
+}
+.mdr-hidden-ins {
+  margin-top: 2px;
+  background: var(--bgColor-default, #fff);
+}
+.mdr-hidden del,
+.mdr-hidden ins {
+  border-radius: 3px;
+  text-decoration: none;
+}
+.mdr-hidden del {
+  background: var(--diffBlob-deletionWord-bgColor, var(--diffBlob-deletion-bgColor-word, #ffcecb));
+}
+.mdr-hidden ins {
+  background: var(--diffBlob-additionWord-bgColor, var(--diffBlob-addition-bgColor-word, #aceebb));
+}
+html[data-mdr-changes="off"] .mdr-hidden {
+  display: none;
 }
