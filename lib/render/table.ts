@@ -111,23 +111,29 @@ function placeInSegments(segments: Segment[]): Placement[] {
   });
 }
 
+interface RemovedLine {
+  line: number;
+  text: string;
+  row: Element;
+}
+
 /**
  * The lines of the old version that a changed block replaced: those removed
  * on its own rows (the left half of a split row) and in the removed-only rows
  * just above or between them (the unified layout).
  */
-function replacedLines(rows: HTMLTableRowElement[]): { line: number; text: string }[] {
-  const removed: { line: number; text: string }[] = [];
+function replacedLines(rows: HTMLTableRowElement[]): RemovedLine[] {
+  const removed: RemovedLine[] = [];
   const isRemovedOnly = (row: Element) => lineText(row) === null && removedLine(row) !== null;
   let above = rows[0]!.previousElementSibling;
   while (above && (above.hasAttribute("data-mdr-block") || isRemovedOnly(above))) {
     const line = removedLine(above);
-    if (line) removed.unshift(line);
+    if (line) removed.unshift({ ...line, row: above });
     above = above.previousElementSibling;
   }
   for (let row: Element | null = rows[0]!; row; row = row.nextElementSibling) {
     const line = removedLine(row);
-    if (line) removed.push(line);
+    if (line) removed.push({ ...line, row });
     if (row === rows.at(-1)) break;
   }
   return removed;
@@ -139,7 +145,7 @@ function replacedLines(rows: HTMLTableRowElement[]): { line: number; text: strin
  * old file does not match the removed lines the diff shows.
  */
 function previousOf(
-  removed: { line: number; text: string }[],
+  removed: RemovedLine[],
   oldSource: string[],
   oldBlocks: Block[],
   urls: UrlContext | null,
@@ -181,16 +187,23 @@ export function renderTable(
   const { segments, hunkRows, deletedRows, isNewFile } = collectSegments(table);
   const placements = (source && placeInFile(source, segments)) ?? placeInSegments(segments);
   const oldBlocks = oldSource && !isNewFile ? toBlocks(oldSource) : [];
+  /** Removed lines a rewritten block's old version already shows. */
+  const shown = new Set<Element>();
   for (const { block, rows, line } of placements) {
     const added = !isNewFile && rows.some(isAddition);
     const removed = added ? replacedLines(rows) : [];
     const changed = !added ? false : removed.length > 0 ? "modified" : "added";
     const previous = oldSource ? previousOf(removed, oldSource, oldBlocks, oldUrls) : null;
+    if (previous) for (const { row } of removed) shown.add(row);
     rows[0]!.before(createBlockRow({ block, rows, line, changed, previous, urls }));
   }
   for (const { rows } of segments) for (const row of rows) row.setAttribute("data-mdr-src", "");
   for (const row of hunkRows) row.setAttribute("data-mdr-src", "");
-  for (const row of deletedRows) row.setAttribute("data-mdr-deleted", "");
+  // A removed row left in view would sit apart from the line it was, below the
+  // whole rendered block, so one the block's old version shows is hidden too.
+  for (const row of deletedRows) {
+    row.setAttribute(shown.has(row) ? "data-mdr-src" : "data-mdr-deleted", "");
+  }
   if (segments.length === 0) return false;
 
   table.setAttribute("data-mdr", "on");
