@@ -210,6 +210,45 @@ describe("previous version", () => {
     const blocks = await render(mount(path, [rows], BASE), path);
     expect(blocks.some((row) => row.querySelector(".mdr-prev"))).toBe(false);
   });
+
+  const removedRow = (table: HTMLTableElement, text: string) =>
+    [...table.querySelectorAll("tr")].find(
+      (row) => row.querySelector('code[data-diff-type="deletion"]')?.textContent === text,
+    )!;
+
+  it("hides a line removed inside a rewritten block, which its old version shows", async () => {
+    const was = "```sh\nif a; then\n  b\nfi\nold\n\nfind .\n```";
+    const now = "```sh\nif a; then\n  b\n  c\nfi\n\nfind .\n```";
+    serve({ [BASE]: was, [COMMIT]: now });
+    const path = uniquePath();
+    const hunk: Row[] = [
+      [1, "```sh"],
+      [2, "if a; then"],
+      [3, "  b"],
+      [4, "  c", true],
+      [5, "fi"],
+      { removed: 5, text: "old" },
+      [6, ""],
+      [7, "find ."],
+      [8, "```"],
+    ];
+    const table = mount(path, [hunk], BASE);
+    const [block] = await render(table, path);
+    expect(block!.querySelector(".mdr-previous")?.textContent).toContain("old");
+    const row = removedRow(table, "old");
+    expect(row.hasAttribute("data-mdr-src")).toBe(true);
+    expect(row.hasAttribute("data-mdr-deleted")).toBe(false);
+  });
+
+  it("keeps a removed line visible when no old version shows it", async () => {
+    serve({ [BASE]: "something else", [COMMIT]: after });
+    const path = uniquePath();
+    const table = mount(path, [rows], BASE);
+    await render(table, path);
+    expect(removedRow(table, "Old text ![shot](shot.png)").hasAttribute("data-mdr-deleted")).toBe(
+      true,
+    );
+  });
 });
 
 describe("selectedLines", () => {
