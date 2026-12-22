@@ -16,9 +16,6 @@ const ALLOWED = new Set([
   "PSF-2.0",
   // DOMPurify is dual-licensed; it is used here under Apache-2.0.
   "(MPL-2.0 OR Apache-2.0)",
-  // elkjs is dual-licensed; it is used here under EPL-2.0. Its source is
-  // available at https://github.com/kieler/elkjs.
-  "EPL-2.0 OR GPL-3.0-or-later",
 ]);
 
 const output = "public/third-party-licenses.txt";
@@ -72,7 +69,6 @@ for (const dependency of packages) {
 const header = [
   "This extension bundles the following open-source packages.",
   "DOMPurify is used under the Apache-2.0 license.",
-  "elkjs is used under the EPL-2.0 license; its source is available at https://github.com/kieler/elkjs.",
 ].join("\n");
 
 await mkdir(path.dirname(output), { recursive: true });
