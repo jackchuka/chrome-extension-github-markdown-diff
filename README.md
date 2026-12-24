@@ -30,7 +30,7 @@ Independent extension, not affiliated with GitHub.
 - **Rendered in place** — `.md`, `.mdx` and `.markdown` files in "Files changed", in both unified and split layouts. Other files are left untouched.
 - **Native comments** — the `+` button follows the pointer to the source line under it, even inside a wrapped paragraph or a nested list, and drives GitHub's own comment form. Select text to comment on a range of lines. No token, no API calls.
 - **Source line numbers** — every block shows the lines it was rendered from.
-- **Change marks** — in modified files, added blocks are green, rewritten blocks are yellow and deleted blocks are red, each rendered in place. When only part of a block is deleted and no old version of it can be shown, its lines stay visible as source.
+- **Change marks** — in modified files, added blocks are green, rewritten blocks are yellow and deleted blocks are red, each rendered in place. A block that lost only some of its lines counts as rewritten. If the old file cannot be read, deleted lines stay visible as source.
 - **Before view** — a rewritten block has a "Before" button that shows its old version, rendered from the base commit, so a replaced image or reworded paragraph can be compared. Edits the rendering hides, such as an image's alt text or a link's URL, are listed under the block with the changed words marked.
 - **Mermaid diagrams** — rendered inline; the library is loaded only on pages that contain a diagram.
 - **Working links and images** — relative paths resolve against the pull request's head commit, and heading links jump within the file.

@@ -13,7 +13,7 @@ type Row = [line: number, text: string, added?: boolean] | { removed: number; te
 const code = (text: string, type: string) =>
   `<code data-diff-type="${type}"><div data-diff-text-inner="true">${text}</div></code>`;
 
-function rowHtml(row: Row): string {
+function rowHtml(row: Row, oldLine: number): string {
   if (!Array.isArray(row))
     return `<tr>
       <td data-diff-cell="line-number" data-diff-side="left">${row.removed}</td>
@@ -22,7 +22,7 @@ function rowHtml(row: Row): string {
     </tr>`;
   const [line, text, added] = row;
   return `<tr>
-    <td data-diff-cell="line-number" data-diff-side="left">${line}</td>
+    <td data-diff-cell="${added ? "empty" : "line-number"}" data-diff-side="left">${added ? "" : oldLine}</td>
     <td data-diff-cell="line-number" data-diff-side="right">${line}</td>
     <td data-diff-cell="text" data-diff-side="right" data-line-number="${line}">${code(text, added ? "addition" : "context")}</td>
   </tr>`;
@@ -32,7 +32,13 @@ function mount(path: string, hunks: Row[][], base?: string): HTMLTableElement {
   const body = hunks
     .map((rows) => {
       const header = `<tr><td colspan="3" data-diff-cell="hunk">@@ hunk @@</td></tr>`;
-      return header + rows.map(rowHtml).join("");
+      let shift = 0;
+      const html = rows.map((row) => {
+        if (!Array.isArray(row)) shift++;
+        else if (row[2]) shift--;
+        return rowHtml(row, Array.isArray(row) ? row[0] + shift : row.removed);
+      });
+      return header + html.join("");
     })
     .join("");
   const data = base ? `"baseOid":"${base}","headOid":"${COMMIT}"` : `"headOid":"${COMMIT}"`;
@@ -284,7 +290,7 @@ describe("removed blocks", () => {
     expect(blocks[2]!.querySelector("a")?.getAttribute("href")).toContain(BASE);
   });
 
-  it("keeps the source of a block that loses only some of its lines", async () => {
+  it("marks a block that loses only some of its lines as modified", async () => {
     const old = "Intro\n\n- a\n  more\n\nLast";
     serve({ [BASE]: old, [COMMIT]: "Intro\n\n- a\n\nLast" });
     const path = uniquePath();
@@ -298,8 +304,42 @@ describe("removed blocks", () => {
     ];
     const table = mount(path, [hunk], BASE);
     const blocks = await render(table, path);
-    expect(blocks.some((block) => block.dataset.mdrChanged === "removed")).toBe(false);
-    expect(visible(table)).toHaveLength(1);
+    expect(blocks.map((block) => block.dataset.mdrChanged)).toEqual([
+      undefined,
+      "modified",
+      undefined,
+    ]);
+    expect(blocks[1]!.querySelector(".mdr-previous")?.textContent).toContain("more");
+    expect(visible(table)).toHaveLength(0);
+  });
+
+  it("hides the rest of an old block whose first line sits beside an added one", async () => {
+    serve({ [BASE]: "Kept\n\n```\none\ntwo\n```\n\nLast", [COMMIT]: "Kept\n\nNew\n\nLast" });
+    const path = uniquePath();
+    const hunk: Row[] = [
+      [1, "Kept"],
+      [2, ""],
+      [3, "New", true],
+      { removed: 4, text: "one" },
+      { removed: 5, text: "two" },
+      { removed: 6, text: "```" },
+      [4, ""],
+      [5, "Last"],
+    ];
+    const table = mount(path, [hunk], BASE);
+    const paired = table.querySelector('td[data-line-number="3"]')!.parentElement!;
+    paired.firstElementChild!.insertAdjacentHTML(
+      "afterend",
+      `<td data-diff-cell="text" data-diff-side="left" data-line-number="3">${code("```", "deletion")}</td>`,
+    );
+    const blocks = await render(table, path);
+    expect(blocks.map((block) => block.dataset.mdrChanged)).toEqual([
+      undefined,
+      "modified",
+      undefined,
+    ]);
+    expect(blocks[1]!.querySelector(".mdr-previous pre")?.textContent).toBe("one\ntwo\n");
+    expect(visible(table)).toHaveLength(0);
   });
 
   it("keeps the source when the old file does not match", async () => {

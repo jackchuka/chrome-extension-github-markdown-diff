@@ -213,6 +213,12 @@ export function removedLine(row: Element): { line: number; text: string } | null
   return line > 0 && text != null ? { line, text } : null;
 }
 
+/** The old line number of a row whose line both versions hold. */
+export function unchangedLine(row: Element): number | null {
+  if (isAddition(row) || removedLine(row)) return null;
+  return Number(numberCell(row, "left")?.textContent) || null;
+}
+
 export function repository(
   pathname: string = location.pathname,
 ): { owner: string; repo: string } | null {
