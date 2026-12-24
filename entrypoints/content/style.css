@@ -111,6 +111,9 @@ tr[data-mdr-block] .markdown-body .mdr-front-matter th {
 tr[data-mdr-block] .markdown-body .mdr-front-matter td {
   white-space: pre-wrap;
 }
+tr[data-mdr-block] .markdown-body .mdr-front-matter .mdr-folded {
+  white-space: normal;
+}
 tr[data-mdr-block] [data-mdr-slug] {
   scroll-margin-top: 150px;
 }

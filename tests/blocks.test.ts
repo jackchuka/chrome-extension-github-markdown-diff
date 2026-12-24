@@ -51,6 +51,29 @@ describe("toBlocks", () => {
     expect(blocks[2]!.html).toContain('<th>@scope/other</th><td data-mdr-line="0">minor</td>');
   });
 
+  it("folds a front matter block scalar and drops its header", () => {
+    const [entry] = toBlocks(
+      lines("---\ndescription: >- # note\n  one <b>\n  two\n\n  three\n    - code\nname: x\n---"),
+    );
+    expect(entry).toMatchObject({ start: 1, end: 7 });
+    expect(entry!.html).toContain(
+      '<td data-mdr-line="1"><span class="mdr-folded">one &lt;b&gt;\ntwo</span>\n\n<span class="mdr-folded">three</span>\n  - code</td>',
+    );
+  });
+
+  it("keeps the line breaks of a literal front matter block scalar", () => {
+    const [detected, explicit] = toBlocks(
+      lines("---\na: |\n  one\n    two\nb: |2-\n    three\n---"),
+    );
+    expect(detected!.html).toContain('<td data-mdr-line="1">one\n  two</td>');
+    expect(explicit!.html).toContain('<td data-mdr-line="1">  three</td>');
+  });
+
+  it("keeps a front matter value that only starts like a block scalar", () => {
+    const [entry] = toBlocks(lines("---\na: >= 1.0\n---"));
+    expect(entry!.html).toContain('<td data-mdr-line="0">&gt;= 1.0</td>');
+  });
+
   it("keeps a front matter line it cannot read as a key", () => {
     const [first] = toBlocks(lines("---\n? complex\n---"));
     expect(first!.html).toContain('<td data-mdr-line="0">? complex</td>');
