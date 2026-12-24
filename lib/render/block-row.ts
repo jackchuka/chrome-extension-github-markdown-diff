@@ -9,6 +9,7 @@ import {
 } from "../github/diff-table";
 import type { Block } from "../markdown/blocks";
 import { hiddenChangeList, hiddenChanges } from "./hidden-changes";
+import { markChanges } from "./inline-changes";
 import { hoveredLines, label, type SelectedLines } from "./selection";
 import { resolveUrls, type UrlContext } from "./urls";
 
@@ -51,6 +52,7 @@ function previousPanel(previous: Previous, body: HTMLElement): HTMLButtonElement
     element.removeAttribute("data-mdr-line");
     element.removeAttribute("data-mdr-slug");
   }
+  markChanges(old, body, { mark: "mdr-removed", showOther: false });
   if (previous.urls) resolveUrls(old, previous.urls);
   panel.append(old);
   body.before(panel);
@@ -129,17 +131,19 @@ export function createBlockRow({
     // Heading links lead to the new version.
     for (const heading of body.querySelectorAll("[data-mdr-slug]"))
       heading.removeAttribute("data-mdr-slug");
-  } else if (changed) {
-    const rowAt = new Map(rows.map((source) => [Number(lineNumber(source)), source]));
-    for (const tr of body.querySelectorAll<HTMLElement>("tr[data-mdr-line]")) {
-      const source = rowAt.get(line + Number(tr.dataset.mdrLine));
-      if (source && isAddition(source)) tr.setAttribute("data-mdr-changed", "");
-    }
+  } else if (changed === "added" && !rows.every(isAddition)) {
+    // Without an old version to compare with, the diff's own rows tell what a table gained.
+    const added = new Set(rows.filter(isAddition).map((source) => Number(lineNumber(source))));
+    for (const tr of body.querySelectorAll<HTMLElement>("tr[data-mdr-line]"))
+      if (added.has(line + Number(tr.dataset.mdrLine))) tr.dataset.mdrChanged = "added";
   }
 
   cell.append(number, add, body);
   if (previous) {
     cell.append(previousPanel(previous, body));
+    const old = document.createElement("div");
+    old.innerHTML = previous.html;
+    markChanges(body, old, { mark: "mdr-added", showOther: true });
     // Rendering hides some edits, such as an image's alt text; list them under the block.
     const hidden = hiddenChanges(previous.html, block.html);
     if (hidden.length > 0) body.after(hiddenChangeList(hidden));

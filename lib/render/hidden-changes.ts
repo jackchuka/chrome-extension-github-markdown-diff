@@ -1,3 +1,5 @@
+import { wordDiff, type Part } from "../diff/words";
+
 /** A change the rendered block does not show, such as an image's alt text or a link's URL. */
 export interface HiddenChange {
   label: string;
@@ -61,52 +63,14 @@ export function hiddenChanges(beforeHtml: string, afterHtml: string): HiddenChan
   return changes;
 }
 
-type Part = { text: string; changed: boolean };
-
-/** Splits two texts into words and marks the words that differ, by longest common subsequence. */
-export function wordDiff(before: string, after: string): { before: Part[]; after: Part[] } {
-  const a = before.split(/(\s+)/).filter(Boolean);
-  const b = after.split(/(\s+)/).filter(Boolean);
-  const lengths = Array.from({ length: a.length + 1 }, () =>
-    Array.from<number>({ length: b.length + 1 }).fill(0),
-  );
-  for (let i = a.length - 1; i >= 0; i--)
-    for (let j = b.length - 1; j >= 0; j--)
-      lengths[i]![j] =
-        a[i] === b[j]
-          ? lengths[i + 1]![j + 1]! + 1
-          : Math.max(lengths[i + 1]![j]!, lengths[i]![j + 1]!);
-  const result = { before: [] as Part[], after: [] as Part[] };
-  const push = (parts: Part[], text: string, changed: boolean) => {
-    const last = parts.at(-1);
-    if (last && last.changed === changed) last.text += text;
-    else parts.push({ text, changed });
-  };
-  let i = 0;
-  let j = 0;
-  while (i < a.length || j < b.length) {
-    if (i < a.length && j < b.length && a[i] === b[j]) {
-      push(result.before, a[i]!, false);
-      push(result.after, b[j]!, false);
-      i++;
-      j++;
-    } else if (j < b.length && (i === a.length || lengths[i]![j + 1]! >= lengths[i + 1]![j]!)) {
-      push(result.after, b[j++]!, true);
-    } else {
-      push(result.before, a[i++]!, true);
-    }
-  }
-  return result;
-}
-
+/** One version of a changed text, with the words only it has marked. */
 function line(parts: Part[], mark: "del" | "ins"): HTMLElement {
   const element = document.createElement("div");
   element.className = `mdr-hidden-${mark}`;
-  for (const { text, changed } of parts) {
-    if (!changed) {
-      element.append(text);
-      continue;
-    }
+  const own = mark === "del" ? "removed" : "added";
+  for (const { text, kind } of parts) {
+    if (kind === "same") element.append(text);
+    if (kind !== own) continue;
     const marked = document.createElement(mark);
     marked.textContent = text;
     element.append(marked);
@@ -123,7 +87,7 @@ export function hiddenChangeList(changes: HiddenChange[]): HTMLElement {
     term.textContent = change.label;
     const detail = document.createElement("dd");
     const parts = wordDiff(change.before, change.after);
-    detail.append(line(parts.before, "del"), line(parts.after, "ins"));
+    detail.append(line(parts, "del"), line(parts, "ins"));
     list.append(term, detail);
   }
   return list;

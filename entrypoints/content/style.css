@@ -71,9 +71,13 @@ tr[data-mdr-block][data-mdr-changed] > td::before {
   width: 76px;
   background: var(--diffBlob-additionNum-bgColor, var(--diffBlob-addition-bgColor-num, #aceebb));
 }
-/* A block that replaces lines of the old version is a modification, not an addition. */
+/* A table tints only its added rows, so a one-row edit stays easy to spot. */
+tr[data-mdr-block][data-mdr-changed="added"]:has(tr[data-mdr-changed]) > td {
+  background: transparent;
+}
+/* A rewritten block is marked in the gutter only: its changed words are marked in the text. */
 tr[data-mdr-block][data-mdr-changed="modified"] > td {
-  background: var(--bgColor-attention-muted, rgba(212, 167, 44, 0.2));
+  background: transparent;
 }
 tr[data-mdr-block][data-mdr-changed="modified"] > td::before {
   background: var(--bgColor-attention-muted, rgba(212, 167, 44, 0.2));
@@ -84,19 +88,34 @@ tr[data-mdr-block][data-mdr-changed="removed"] > td {
 tr[data-mdr-block][data-mdr-changed="removed"] > td::before {
   background: var(--diffBlob-deletionNum-bgColor, var(--diffBlob-deletion-bgColor-num, #ffcecb));
 }
-/* A table tints only its changed rows, so a one-row edit stays easy to spot. */
-tr[data-mdr-block][data-mdr-changed]:has(tr[data-mdr-changed]) > td {
-  background: transparent;
-}
-html:not([data-mdr-changes="off"]) tr[data-mdr-block] .markdown-body tr[data-mdr-changed] > * {
+.markdown-body tr[data-mdr-changed="added"] > * {
   background: var(--diffBlob-additionLine-bgColor, var(--diffBlob-addition-bgColor-line, #dafbe1));
 }
-html:not([data-mdr-changes="off"])
-  tr[data-mdr-block][data-mdr-changed="modified"]
-  .markdown-body
-  tr[data-mdr-changed]
-  > * {
+.markdown-body tr[data-mdr-changed="removed"] > * {
+  background: var(--diffBlob-deletionLine-bgColor, var(--diffBlob-deletion-bgColor-line, #ffebe9));
+}
+.markdown-body .mdr-added {
+  background: var(--diffBlob-additionWord-bgColor, var(--diffBlob-addition-bgColor-word, #aceebb));
+}
+.markdown-body .mdr-removed,
+.markdown-body .mdr-other::before {
+  background: var(--diffBlob-deletionWord-bgColor, var(--diffBlob-deletion-bgColor-word, #ffcecb));
+}
+.markdown-body tr[data-mdr-changed="modified"] > * {
   background: var(--bgColor-attention-muted, rgba(212, 167, 44, 0.2));
+}
+.markdown-body .mdr-added,
+.markdown-body .mdr-removed,
+.markdown-body .mdr-other::before {
+  border-radius: 3px;
+}
+.markdown-body .mdr-other::before {
+  content: attr(data-mdr-text);
+  margin-inline: 2px;
+  text-decoration: line-through;
+}
+.markdown-body tr[data-mdr-changed="removed"] {
+  text-decoration: line-through;
 }
 /*
  * Selected source lines are hidden, so show the selection on the block rendered
@@ -209,8 +228,14 @@ html[data-mdr-changes="off"] tr[data-mdr-block][data-mdr-changed] > td {
 html[data-mdr-changes="off"] tr[data-mdr-block][data-mdr-changed] > td::before {
   display: none;
 }
-html[data-mdr-changes="off"] tr[data-mdr-block][data-mdr-changed="removed"] {
+html[data-mdr-changes="off"] tr[data-mdr-block][data-mdr-changed="removed"],
+html[data-mdr-changes="off"] .markdown-body tr[data-mdr-changed="removed"],
+html[data-mdr-changes="off"] .mdr-other {
   display: none;
+}
+html[data-mdr-changes="off"] .markdown-body .mdr-added,
+html[data-mdr-changes="off"] .markdown-body tr[data-mdr-changed] > * {
+  background: transparent;
 }
 html[data-mdr-changes="off"]
   table[data-mdr="on"]
