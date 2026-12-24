@@ -8,7 +8,9 @@ import {
   removedLine,
   repository,
   textCell,
+  unchangedLine,
   type Segment,
+  type Side,
 } from "../github/diff-table";
 import { toBlocks, type Block } from "../markdown/blocks";
 import { createBlockRow, type Previous } from "./block-row";
@@ -38,6 +40,7 @@ export function resetTable(table: HTMLTableElement): void {
   table.removeAttribute("data-mdr");
   table.removeAttribute("data-mdr-owner");
   table.style.removeProperty("--mdr-shift");
+  table.style.removeProperty("--mdr-shift-left");
   table.style.removeProperty("--mdr-width");
 }
 
@@ -58,9 +61,13 @@ export function resetPage(everyone = false): void {
 
 /** Native threads sit in the line's own cell; these offsets move them under the rendered text. */
 function alignThreads(table: HTMLTableElement): void {
-  const probe = [...(table.tBodies[0]?.rows ?? [])].map(textCell).find((cell) => cell !== null);
-  if (!probe) return;
-  table.style.setProperty("--mdr-shift", `${TEXT_INSET - probe.offsetLeft}px`);
+  const rows = [...(table.tBodies[0]?.rows ?? [])];
+  const align = (side: Side, property: string) => {
+    const probe = rows.map((row) => textCell(row, side)).find((cell) => cell !== null);
+    if (probe) table.style.setProperty(property, `${TEXT_INSET - probe.offsetLeft}px`);
+  };
+  align("right", "--mdr-shift");
+  align("left", "--mdr-shift-left");
   table.style.setProperty("--mdr-width", `${table.clientWidth - TEXT_INSET - 32}px`);
 }
 
@@ -111,54 +118,102 @@ function placeInSegments(segments: Segment[]): Placement[] {
   });
 }
 
-interface RemovedLine {
-  line: number;
-  text: string;
-  row: Element;
-}
-
 /**
  * The lines of the old version that a changed block replaced: those removed
  * on its own rows (the left half of a split row) and in the removed-only rows
  * just above or between them (the unified layout).
  */
-function replacedLines(rows: HTMLTableRowElement[]): RemovedLine[] {
-  const removed: RemovedLine[] = [];
+function replacedLines(rows: HTMLTableRowElement[]): number[] {
+  const removed: number[] = [];
   const isRemovedOnly = (row: Element) => lineText(row) === null && removedLine(row) !== null;
   let above = rows[0]!.previousElementSibling;
   while (above && (above.hasAttribute("data-mdr-block") || isRemovedOnly(above))) {
     const line = removedLine(above);
-    if (line) removed.unshift({ ...line, row: above });
+    if (line) removed.unshift(line.line);
     above = above.previousElementSibling;
   }
   for (let row: Element | null = rows[0]!; row; row = row.nextElementSibling) {
     const line = removedLine(row);
-    if (line) removed.push({ ...line, row });
+    if (line) removed.push(line.line);
     if (row === rows.at(-1)) break;
   }
   return removed;
 }
 
-/**
- * The old version of a changed block, rendered from the blocks of the old file
- * that hold the lines it replaced. Null when it replaced nothing, or when the
- * old file does not match the removed lines the diff shows.
- */
-function previousOf(
-  removed: RemovedLine[],
-  oldSource: string[],
-  oldBlocks: Block[],
-  urls: UrlContext | null,
-): Previous | null {
-  if (removed.length === 0) return null;
-  if (removed.some(({ line, text }) => oldSource[line - 1] !== text)) return null;
-  const lines = new Set(removed.map(({ line }) => line));
-  const blocks = oldBlocks.filter((block) => {
-    for (let line = block.start + 1; line <= block.end; line++) if (lines.has(line)) return true;
-    return false;
-  });
-  if (blocks.length === 0) return null;
-  return { html: blocks.map((block) => block.html).join(""), urls };
+/** The old version of the file, with the rows that show only a line removed from it. */
+class OldFile {
+  private readonly blocks: Block[];
+  /** Removed-only rows by line, for the lines no rendered block shows yet. */
+  private readonly pending = new Map<number, HTMLTableRowElement>();
+
+  constructor(
+    private readonly source: string[],
+    deletedRows: HTMLTableRowElement[],
+  ) {
+    this.blocks = toBlocks(source);
+    for (const row of deletedRows) {
+      const line = removedLine(row)?.line;
+      if (line) this.pending.set(line, row);
+    }
+  }
+
+  /** Whether the file holds every removed line the diff shows. */
+  static matches(source: string[], table: HTMLTableElement): boolean {
+    return [...(table.tBodies[0]?.rows ?? [])].every((row) => {
+      const removed = removedLine(row);
+      return !removed || source[removed.line - 1] === removed.text;
+    });
+  }
+
+  /** Hides the removed rows of a block that is now rendered, and the blank ones around it. */
+  private cover({ start, end }: Block): void {
+    const hide = (line: number) => {
+      this.pending.get(line)?.setAttribute("data-mdr-src", "");
+      return this.pending.delete(line);
+    };
+    const isBlank = (line: number) => this.source[line - 1]?.trim() === "";
+    for (let line = start + 1; line <= end; line++) hide(line);
+    for (let line = start; isBlank(line) && hide(line); line--);
+    for (let line = end + 1; isBlank(line) && hide(line); line++);
+  }
+
+  /**
+   * The old version of a changed block: the old blocks that hold the lines it
+   * replaced, and those that lost lines but kept others in it. Null when there
+   * are none.
+   */
+  previousOf(
+    replaced: number[],
+    rows: HTMLTableRowElement[],
+    urls: UrlContext | null,
+  ): Previous | null {
+    const kept = rows.map(unchangedLine);
+    const holds = ({ start, end }: Block, line: number | null) =>
+      line !== null && line > start && line <= end;
+    const lost = [...this.pending.keys()];
+    const blocks = this.blocks.filter(
+      (block) =>
+        replaced.some((line) => holds(block, line)) ||
+        (kept.some((line) => holds(block, line)) && lost.some((line) => holds(block, line))),
+    );
+    if (blocks.length === 0) return null;
+    for (const block of blocks) this.cover(block);
+    return { html: blocks.map((block) => block.html).join(""), urls };
+  }
+
+  /** Places the blocks that are removed whole, and that no other block shows, on their rows. */
+  placeRemoved(): Placement[] {
+    return this.blocks.flatMap((block) => {
+      const rows: HTMLTableRowElement[] = [];
+      for (let line = block.start + 1; line <= block.end; line++) {
+        const row = this.pending.get(line);
+        if (!row) return [];
+        rows.push(row);
+      }
+      this.cover(block);
+      return [{ block, rows, line: block.start + 1 }];
+    });
+  }
 }
 
 /**
@@ -186,25 +241,28 @@ export function renderTable(
 
   const { segments, hunkRows, deletedRows, isNewFile } = collectSegments(table);
   const placements = (source && placeInFile(source, segments)) ?? placeInSegments(segments);
-  const oldBlocks = oldSource && !isNewFile ? toBlocks(oldSource) : [];
-  /** Removed lines a rewritten block's old version already shows. */
-  const shown = new Set<Element>();
-  for (const { block, rows, line } of placements) {
-    const added = !isNewFile && rows.some(isAddition);
-    const removed = added ? replacedLines(rows) : [];
-    const changed = !added ? false : removed.length > 0 ? "modified" : "added";
-    const previous = oldSource ? previousOf(removed, oldSource, oldBlocks, oldUrls) : null;
-    if (previous) for (const { row } of removed) shown.add(row);
-    rows[0]!.before(createBlockRow({ block, rows, line, changed, previous, urls }));
-  }
+  const old =
+    oldSource && !isNewFile && OldFile.matches(oldSource, table)
+      ? new OldFile(oldSource, deletedRows)
+      : null;
   for (const { rows } of segments) for (const row of rows) row.setAttribute("data-mdr-src", "");
   for (const row of hunkRows) row.setAttribute("data-mdr-src", "");
-  // A removed row left in view would sit apart from the line it was, below the
-  // whole rendered block, so one the block's old version shows is hidden too.
-  for (const row of deletedRows) {
-    row.setAttribute(shown.has(row) ? "data-mdr-src" : "data-mdr-deleted", "");
+  for (const { block, rows, line } of placements) {
+    const added = !isNewFile && rows.some(isAddition);
+    const replaced = added ? replacedLines(rows) : [];
+    const previous = old?.previousOf(replaced, rows, oldUrls) ?? null;
+    const changed = replaced.length > 0 || previous ? "modified" : added && "added";
+    rows[0]!.before(createBlockRow({ block, rows, line, changed, previous, urls }));
   }
-  if (segments.length === 0) return false;
+  const removedBlocks = old?.placeRemoved() ?? [];
+  for (const { block, rows, line } of removedBlocks) {
+    rows[0]!.before(createBlockRow({ block, rows, line, changed: "removed", urls: oldUrls }));
+  }
+  // What no rendered block shows stays in view as source.
+  for (const row of deletedRows) {
+    if (!row.hasAttribute("data-mdr-src")) row.setAttribute("data-mdr-deleted", "");
+  }
+  if (placements.length === 0 && removedBlocks.length === 0) return false;
 
   table.setAttribute("data-mdr", "on");
   if (options.renderMermaid) void drawDiagrams(table);

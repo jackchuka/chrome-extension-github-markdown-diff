@@ -5,10 +5,11 @@ import {
   lineNumber,
   lineText,
   openCommentForm,
+  type Side,
 } from "../github/diff-table";
 import type { Block } from "../markdown/blocks";
 import { hiddenChangeList, hiddenChanges } from "./hidden-changes";
-import { hoveredLines, label } from "./selection";
+import { hoveredLines, label, type SelectedLines } from "./selection";
 import { resolveUrls, type UrlContext } from "./urls";
 
 const PLUS_ICON =
@@ -17,14 +18,14 @@ const PLUS_ICON =
 const CLOSING_FENCE = /^\s*(`{3,}|~{3,})\s*$/;
 
 /** Reuses the colors GitHub already computed for the source lines of a fenced block. */
-function highlight(body: Element, rows: HTMLTableRowElement[]): void {
+function highlight(body: Element, rows: HTMLTableRowElement[], side: Side): void {
   const code = body.querySelector("pre > code");
   const inner = rows.slice(1);
   const last = inner.at(-1);
-  if (last && CLOSING_FENCE.test(lineText(last) ?? "")) inner.pop();
-  if (!code || !inner.some(hasHighlight)) return;
+  if (last && CLOSING_FENCE.test(lineText(last, side) ?? "")) inner.pop();
+  if (!code || !inner.some((row) => hasHighlight(row, side))) return;
   code.replaceChildren();
-  for (const row of inner) code.append(...highlightedNodes(row), "\n");
+  for (const row of inner) code.append(...highlightedNodes(row, side), "\n");
 }
 
 export interface Previous {
@@ -71,10 +72,13 @@ export interface BlockRowOptions {
   block: Block;
   /** Rows of the block's source lines that the diff shows; a block may be partly in view. */
   rows: HTMLTableRowElement[];
-  /** One-based file line of the block's first source line. */
+  /** One-based file line of the block's first source line, in the old file for a removed block. */
   line: number;
-  /** Whether the diff adds the block, or replaces lines of the old version with it. */
-  changed: false | "added" | "modified";
+  /**
+   * Whether the diff adds the block, replaces lines of the old version with it,
+   * or removes it, in which case its rows and lines are those of the old version.
+   */
+  changed: false | "added" | "modified" | "removed";
   /** The old version of a changed block, when the old file holds it. */
   previous?: Previous | null;
   urls: UrlContext | null;
@@ -90,6 +94,7 @@ export function createBlockRow({
 }: BlockRowOptions): HTMLTableRowElement {
   const first = rows[0]!;
   const last = rows.at(-1)!;
+  const side = changed === "removed" ? "left" : "right";
 
   const row = document.createElement("tr");
   row.setAttribute("data-mdr-block", "");
@@ -103,7 +108,7 @@ export function createBlockRow({
 
   const number = document.createElement("span");
   number.className = "mdr-num";
-  const [from, to] = [lineNumber(first), lineNumber(last)];
+  const [from, to] = [lineNumber(first, side), lineNumber(last, side)];
   number.textContent = from === to ? from : `${from}–${to}`;
 
   const add = document.createElement("button");
@@ -111,16 +116,20 @@ export function createBlockRow({
   add.className = "mdr-add";
   add.setAttribute("aria-label", "Add comment");
   add.innerHTML = PLUS_ICON;
-  let target = { first, last };
-  add.addEventListener("click", () => void openCommentForm(target.first, target.last));
+  let target: SelectedLines = { first, last, side };
+  add.addEventListener("click", () => void openCommentForm(target.first, target.last, side));
 
   const body = document.createElement("div");
   body.className = "markdown-body";
   body.innerHTML = block.html;
   if (urls) resolveUrls(body, urls);
   // GitHub's colors can stand in for the code only when every line of it is in view.
-  if (block.fence && rows.length === block.end - block.start) highlight(body, rows);
-  if (changed) {
+  if (block.fence && rows.length === block.end - block.start) highlight(body, rows, side);
+  if (side === "left") {
+    // Heading links lead to the new version.
+    for (const heading of body.querySelectorAll("[data-mdr-slug]"))
+      heading.removeAttribute("data-mdr-slug");
+  } else if (changed) {
     const rowAt = new Map(rows.map((source) => [Number(lineNumber(source)), source]));
     for (const tr of body.querySelectorAll<HTMLElement>("tr[data-mdr-line]")) {
       const source = rowAt.get(line + Number(tr.dataset.mdrLine));
@@ -143,12 +152,12 @@ export function createBlockRow({
     const hovered = hoveredLines(event.clientX, event.clientY);
     if (!hovered || hovered.block !== row) return;
     const own = rows.filter((source) => {
-      const number = Number(lineNumber(source));
+      const number = Number(lineNumber(source, side));
       return number >= hovered.from && number <= hovered.to;
     });
     add.style.visibility = own.length > 0 ? "" : "hidden";
     if (own.length === 0) return;
-    target = { first: own[0]!, last: own.at(-1)! };
+    target = { first: own[0]!, last: own.at(-1)!, side };
     add.setAttribute("aria-label", label(target));
     const size = add.offsetHeight || 22;
     const top = hovered.rect.top - cell.getBoundingClientRect().top;

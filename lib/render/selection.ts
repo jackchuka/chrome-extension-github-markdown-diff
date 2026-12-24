@@ -1,8 +1,20 @@
-import { inOneHunk, lineNumber, openCommentForm, rowsByLine } from "../github/diff-table";
+import {
+  inOneHunk,
+  lineNumber,
+  openCommentForm,
+  rowsByLine,
+  type Side,
+} from "../github/diff-table";
 
 export interface SelectedLines {
   first: HTMLTableRowElement;
   last: HTMLTableRowElement;
+  side: Side;
+}
+
+/** The version of the file a rendered block shows. */
+function sideOf(block: HTMLElement): Side {
+  return block.dataset.mdrChanged === "removed" ? "left" : "right";
 }
 
 interface Point {
@@ -68,28 +80,34 @@ function endLine(range: Range): Point | null {
 
 /**
  * Maps a selection in the rendered view to the first and last source rows it
- * covers, or null when it covers no line the diff shows or spans two hunks.
+ * covers, or null when it covers no line the diff shows, spans two hunks, or runs
+ * between a removed block and one of the new version.
  */
 export function selectedLines(selection: Selection | null): SelectedLines | null {
   if (!selection || selection.isCollapsed || selection.rangeCount === 0) return null;
   const range = selection.getRangeAt(0);
   const start = pointLine(range.startContainer, range.startOffset, false);
   const end = endLine(range);
-  if (!start || !end || end.line < start.line) return null;
+  if (!start || !end) return null;
+  const side = sideOf(start.block);
+  if (sideOf(end.block) !== side || end.line < start.line) return null;
   const table = start.block.closest("table");
   if (!table || end.block.closest("table") !== table) return null;
 
-  const rows = rowsByLine(table);
+  const rows = rowsByLine(table, side);
   const shown = [...rows.keys()].filter((line) => line >= start.line && line <= end.line);
   if (shown.length === 0) return null;
   const first = rows.get(Math.min(...shown))!;
   const last = rows.get(Math.max(...shown))!;
-  return inOneHunk(first, last) ? { first, last } : null;
+  return inOneHunk(first, last) ? { first, last, side } : null;
 }
 
-export function label({ first, last }: SelectedLines): string {
-  const [from, to] = [lineNumber(first), lineNumber(last)];
-  return from === to ? `Comment on line ${from}` : `Comment on lines ${from}–${to}`;
+export function label({ first, last, side }: SelectedLines): string {
+  const [from, to] = [lineNumber(first, side), lineNumber(last, side)];
+  const removed = side === "left" ? "removed " : "";
+  return from === to
+    ? `Comment on ${removed}line ${from}`
+    : `Comment on ${removed}lines ${from}–${to}`;
 }
 
 export interface HoveredLines {
@@ -157,7 +175,7 @@ export function updateCommentButton(owner: string): void {
   button.onclick = () => {
     button.remove();
     selection.removeAllRanges();
-    void openCommentForm(lines.first, lines.last);
+    void openCommentForm(lines.first, lines.last, lines.side);
   };
   const range = selection.getRangeAt(0);
   const rect = [...range.getClientRects()].at(-1) ?? range.getBoundingClientRect();
