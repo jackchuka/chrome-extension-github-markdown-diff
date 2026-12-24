@@ -6,6 +6,9 @@
 export const TABLE = 'table[aria-label^="Diff for:"]';
 const MARKDOWN_FILE = /\.(md|mdx|markdown)$/i;
 
+/** Which version of the file a line belongs to: the old one is on the left. */
+export type Side = "left" | "right";
+
 export interface Segment {
   rows: HTMLTableRowElement[];
   lines: string[];
@@ -22,23 +25,23 @@ export function markdownTables(
   return found;
 }
 
-/** The cell holding the new version of a line, in both unified and split layouts. */
-export function textCell(row: Element): HTMLTableCellElement | null {
+/** The cell holding one version of a line, in both unified and split layouts. */
+export function textCell(row: Element, side: Side = "right"): HTMLTableCellElement | null {
   return row.querySelector<HTMLTableCellElement>(
-    ':scope > td[data-diff-cell="text"][data-diff-side="right"]',
+    `:scope > td[data-diff-cell="text"][data-diff-side="${side}"]`,
   );
 }
 
-function lineContent(row: Element): Element | null {
-  return textCell(row)?.querySelector("[data-diff-text-inner]") ?? null;
+function lineContent(row: Element, side: Side = "right"): Element | null {
+  return textCell(row, side)?.querySelector("[data-diff-text-inner]") ?? null;
 }
 
-export function lineText(row: Element): string | null {
-  return lineContent(row)?.textContent ?? null;
+export function lineText(row: Element, side: Side = "right"): string | null {
+  return lineContent(row, side)?.textContent ?? null;
 }
 
-export function lineNumber(row: Element): string {
-  return textCell(row)?.dataset.lineNumber ?? "";
+export function lineNumber(row: Element, side: Side = "right"): string {
+  return textCell(row, side)?.dataset.lineNumber ?? "";
 }
 
 export function isAddition(row: Element): boolean {
@@ -46,12 +49,12 @@ export function isAddition(row: Element): boolean {
 }
 
 /** GitHub's own syntax-highlighted nodes for a line, cloned so they can be reused. */
-export function highlightedNodes(row: Element): Node[] {
-  return [...(lineContent(row)?.childNodes ?? [])].map((node) => node.cloneNode(true));
+export function highlightedNodes(row: Element, side: Side = "right"): Node[] {
+  return [...(lineContent(row, side)?.childNodes ?? [])].map((node) => node.cloneNode(true));
 }
 
-export function hasHighlight(row: Element): boolean {
-  return lineContent(row)?.querySelector('[class^="pl-"]') != null;
+export function hasHighlight(row: Element, side: Side = "right"): boolean {
+  return lineContent(row, side)?.querySelector('[class^="pl-"]') != null;
 }
 
 /**
@@ -92,12 +95,16 @@ export function collectSegments(table: HTMLTableElement): {
   return { segments, hunkRows, deletedRows, isNewFile };
 }
 
-/** Source rows of the new version, by line number. */
-export function rowsByLine(table: HTMLTableElement): Map<number, HTMLTableRowElement> {
+/** Source rows by line number: every line of the new version, or the removed lines of the old one. */
+export function rowsByLine(
+  table: HTMLTableElement,
+  side: Side = "right",
+): Map<number, HTMLTableRowElement> {
   const rows = new Map<number, HTMLTableRowElement>();
   for (const row of table.tBodies[0]?.rows ?? []) {
-    if (row.hasAttribute("data-mdr-block") || lineText(row) === null) continue;
-    rows.set(Number(lineNumber(row)), row);
+    if (row.hasAttribute("data-mdr-block")) continue;
+    if (side === "left" ? removedLine(row) === null : lineText(row) === null) continue;
+    rows.set(Number(lineNumber(row, side)), row);
   }
   return rows;
 }
@@ -115,9 +122,9 @@ export function inOneHunk(first: Element, last: Element): boolean {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function numberCell(row: Element): HTMLTableCellElement | null {
+function numberCell(row: Element, side: Side): HTMLTableCellElement | null {
   return row.querySelector<HTMLTableCellElement>(
-    ':scope > td[data-diff-cell="line-number"][data-diff-side="right"]',
+    `:scope > td[data-diff-cell="line-number"][data-diff-side="${side}"]`,
   );
 }
 
@@ -132,10 +139,14 @@ function click(target: Element, init: MouseEventInit = {}): void {
  * selected first the way a reader would (click the first line number,
  * shift-click the last) so the comment covers exactly them.
  */
-export async function openCommentForm(first: Element, last: Element): Promise<boolean> {
-  const cell = textCell(last);
+export async function openCommentForm(
+  first: Element,
+  last: Element,
+  side: Side = "right",
+): Promise<boolean> {
+  const cell = textCell(last, side);
   if (!cell) return false;
-  const [from, to] = [numberCell(first), numberCell(last)];
+  const [from, to] = [numberCell(first, side), numberCell(last, side)];
   // Clicking the first line number even for one line replaces a range the page
   // still holds from an earlier comment, which the form would otherwise cover.
   if (from) {

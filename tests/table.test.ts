@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { lineNumber } from "@/lib/github/diff-table";
-import { selectedLines } from "@/lib/render/selection";
+import { label, selectedLines } from "@/lib/render/selection";
 import { renderTable } from "@/lib/render/table";
 
 const COMMIT = "a".repeat(40);
@@ -248,6 +248,123 @@ describe("previous version", () => {
     expect(removedRow(table, "Old text ![shot](shot.png)").hasAttribute("data-mdr-deleted")).toBe(
       true,
     );
+  });
+});
+
+describe("removed blocks", () => {
+  const before = "Kept\n\n## Gone\n\n| a |\n|---|\n| [x](x.md) |\n\nLast";
+  const after = "Kept\n\nLast";
+  const gone = before.split("\n").slice(2, 8);
+  const rows: Row[] = [
+    [1, "Kept"],
+    [2, ""],
+    ...gone.map((text, index) => ({ removed: index + 3, text })),
+    [3, "Last"],
+  ];
+  const visible = (table: HTMLTableElement) => table.querySelectorAll("tr[data-mdr-deleted]");
+
+  it("renders them in place from the old file and hides their source", async () => {
+    serve({ [BASE]: before, [COMMIT]: after });
+    const path = uniquePath();
+    const table = mount(path, [rows], BASE);
+    const blocks = await render(table, path);
+    expect(
+      blocks.map((block) => [
+        block.dataset.mdrChanged,
+        block.querySelector(".mdr-num")?.textContent,
+      ]),
+    ).toEqual([
+      [undefined, "1"],
+      ["removed", "3"],
+      ["removed", "5–7"],
+      [undefined, "3"],
+    ]);
+    expect(visible(table)).toHaveLength(0);
+    expect(blocks[1]!.querySelector("[data-mdr-slug]")).toBeNull();
+    expect(blocks[2]!.querySelector("a")?.getAttribute("href")).toContain(BASE);
+  });
+
+  it("keeps the source of a block that loses only some of its lines", async () => {
+    const old = "Intro\n\n- a\n  more\n\nLast";
+    serve({ [BASE]: old, [COMMIT]: "Intro\n\n- a\n\nLast" });
+    const path = uniquePath();
+    const hunk: Row[] = [
+      [1, "Intro"],
+      [2, ""],
+      [3, "- a"],
+      { removed: 4, text: "  more" },
+      [4, ""],
+      [5, "Last"],
+    ];
+    const table = mount(path, [hunk], BASE);
+    const blocks = await render(table, path);
+    expect(blocks.some((block) => block.dataset.mdrChanged === "removed")).toBe(false);
+    expect(visible(table)).toHaveLength(1);
+  });
+
+  it("keeps the source when the old file does not match", async () => {
+    serve({ [BASE]: `moved\n${before}`, [COMMIT]: after });
+    const path = uniquePath();
+    const table = mount(path, [rows], BASE);
+    await render(table, path);
+    expect(visible(table)).toHaveLength(gone.length);
+  });
+
+  it("renders a file the diff deletes", async () => {
+    serve({ [BASE]: "# Old\n\nText" });
+    const path = uniquePath();
+    const hunk = ["# Old", "", "Text"].map((text, index) => ({ removed: index + 1, text }));
+    const table = mount(path, [hunk], BASE);
+    const blocks = await render(table, path);
+    expect(blocks.map((block) => block.dataset.mdrChanged)).toEqual(["removed", "removed"]);
+    expect(table.dataset.mdr).toBe("on");
+  });
+
+  it("opens the comment form on the removed lines", async () => {
+    serve({ [BASE]: before, [COMMIT]: after });
+    const path = uniquePath();
+    const table = mount(path, [rows], BASE);
+    const blocks = await render(table, path);
+    const opened = vi.fn();
+    const clicked: string[] = [];
+    for (const cell of table.querySelectorAll<HTMLElement>('td[data-diff-side="left"]')) {
+      if (cell.dataset.diffCell === "line-number")
+        cell.addEventListener("click", () => clicked.push(cell.textContent!));
+      else
+        cell.addEventListener(
+          "mouseover",
+          () => {
+            const button = document.createElement("button");
+            button.setAttribute("aria-label", "Add comment");
+            button.addEventListener("click", () => opened(cell.dataset.lineNumber));
+            cell.append(button);
+          },
+          { once: true },
+        );
+    }
+    blocks[2]!.querySelector<HTMLElement>(".mdr-add")!.click();
+    await vi.waitFor(() => expect(opened).toHaveBeenCalledWith("7"));
+    expect(clicked).toEqual(["5", "7"]);
+  });
+
+  it("maps a selection to removed lines, but not across versions", async () => {
+    serve({ [BASE]: before, [COMMIT]: after });
+    const path = uniquePath();
+    const table = mount(path, [rows], BASE);
+    const blocks = await render(table, path);
+    const select = (from: Element, to: Element) => {
+      const range = document.createRange();
+      range.setStart(from.firstChild!, 0);
+      range.setEnd(to.firstChild!, 1);
+      const selection = document.getSelection()!;
+      selection.removeAllRanges();
+      selection.addRange(range);
+      return selectedLines(selection);
+    };
+    const [heading, link] = [blocks[1]!.querySelector("h2")!, blocks[2]!.querySelector("a")!];
+    const lines = select(heading, link)!;
+    expect(label(lines)).toBe("Comment on removed lines 3–7");
+    expect(select(heading, blocks[3]!.querySelector("p")!)).toBeNull();
   });
 });
 

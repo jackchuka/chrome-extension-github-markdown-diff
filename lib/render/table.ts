@@ -9,6 +9,7 @@ import {
   repository,
   textCell,
   type Segment,
+  type Side,
 } from "../github/diff-table";
 import { toBlocks, type Block } from "../markdown/blocks";
 import { createBlockRow, type Previous } from "./block-row";
@@ -38,6 +39,7 @@ export function resetTable(table: HTMLTableElement): void {
   table.removeAttribute("data-mdr");
   table.removeAttribute("data-mdr-owner");
   table.style.removeProperty("--mdr-shift");
+  table.style.removeProperty("--mdr-shift-left");
   table.style.removeProperty("--mdr-width");
 }
 
@@ -58,9 +60,13 @@ export function resetPage(everyone = false): void {
 
 /** Native threads sit in the line's own cell; these offsets move them under the rendered text. */
 function alignThreads(table: HTMLTableElement): void {
-  const probe = [...(table.tBodies[0]?.rows ?? [])].map(textCell).find((cell) => cell !== null);
-  if (!probe) return;
-  table.style.setProperty("--mdr-shift", `${TEXT_INSET - probe.offsetLeft}px`);
+  const rows = [...(table.tBodies[0]?.rows ?? [])];
+  const align = (side: Side, property: string) => {
+    const probe = rows.map((row) => textCell(row, side)).find((cell) => cell !== null);
+    if (probe) table.style.setProperty(property, `${TEXT_INSET - probe.offsetLeft}px`);
+  };
+  align("right", "--mdr-shift");
+  align("left", "--mdr-shift-left");
   table.style.setProperty("--mdr-width", `${table.clientWidth - TEXT_INSET - 32}px`);
 }
 
@@ -162,6 +168,39 @@ function previousOf(
 }
 
 /**
+ * Places the blocks of the old file that the diff removes without a
+ * replacement on their removed rows. A block that keeps some of its lines is
+ * left out, since rendering it whole would show those as removed too. Blank
+ * removed lines around a block go with it.
+ */
+function placeRemoved(
+  deletedRows: HTMLTableRowElement[],
+  shown: Set<Element>,
+  oldSource: string[],
+  oldBlocks: Block[],
+): Placement[] {
+  const rowAt = new Map<number, HTMLTableRowElement>();
+  for (const row of deletedRows) {
+    const removed = removedLine(row);
+    if (!removed) continue;
+    if (oldSource[removed.line - 1] !== removed.text) return [];
+    if (!shown.has(row)) rowAt.set(removed.line, row);
+  }
+  const isBlank = (line: number) => rowAt.has(line) && oldSource[line - 1]!.trim() === "";
+  return oldBlocks.flatMap((block) => {
+    const rows: HTMLTableRowElement[] = [];
+    for (let line = block.start + 1; line <= block.end; line++) {
+      const row = rowAt.get(line);
+      if (!row) return [];
+      rows.push(row);
+    }
+    for (let line = block.start; isBlank(line); line--) shown.add(rowAt.get(line)!);
+    for (let line = block.end + 1; isBlank(line); line++) shown.add(rowAt.get(line)!);
+    return [{ block, rows, line: block.start + 1 }];
+  });
+}
+
+/**
  * Replaces the visible source lines of a Markdown diff with rendered blocks.
  * Returns false when there was nothing to render, or when a file is still
  * loading; `onLoad` is called once it is in.
@@ -187,7 +226,7 @@ export function renderTable(
   const { segments, hunkRows, deletedRows, isNewFile } = collectSegments(table);
   const placements = (source && placeInFile(source, segments)) ?? placeInSegments(segments);
   const oldBlocks = oldSource && !isNewFile ? toBlocks(oldSource) : [];
-  /** Removed lines a rewritten block's old version already shows. */
+  /** Removed lines that a rendered block already shows. */
   const shown = new Set<Element>();
   for (const { block, rows, line } of placements) {
     const added = !isNewFile && rows.some(isAddition);
@@ -197,14 +236,19 @@ export function renderTable(
     if (previous) for (const { row } of removed) shown.add(row);
     rows[0]!.before(createBlockRow({ block, rows, line, changed, previous, urls }));
   }
+  const removedBlocks = oldSource ? placeRemoved(deletedRows, shown, oldSource, oldBlocks) : [];
+  for (const { block, rows, line } of removedBlocks) {
+    for (const row of rows) shown.add(row);
+    rows[0]!.before(createBlockRow({ block, rows, line, changed: "removed", urls: oldUrls }));
+  }
   for (const { rows } of segments) for (const row of rows) row.setAttribute("data-mdr-src", "");
   for (const row of hunkRows) row.setAttribute("data-mdr-src", "");
   // A removed row left in view would sit apart from the line it was, below the
-  // whole rendered block, so one the block's old version shows is hidden too.
+  // whole rendered block, so one that a rendered block shows is hidden too.
   for (const row of deletedRows) {
     row.setAttribute(shown.has(row) ? "data-mdr-src" : "data-mdr-deleted", "");
   }
-  if (segments.length === 0) return false;
+  if (placements.length === 0 && removedBlocks.length === 0) return false;
 
   table.setAttribute("data-mdr", "on");
   if (options.renderMermaid) void drawDiagrams(table);

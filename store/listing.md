@@ -33,7 +33,7 @@ FEATURES
 • Rendered in place: .md, .mdx and .markdown files in "Files changed", in both unified and split layouts. Other files are left untouched.
 • Native comments: the "+" button follows the pointer to the source line under it, even inside a wrapped paragraph or a nested list, and drives GitHub's own comment form. Select text to comment on a range of lines. No token and no API calls.
 • Source line numbers next to every block.
-• Change marks: in modified files, added blocks are green and rewritten blocks are yellow, and deleted lines stay visible.
+• Change marks: in modified files, added blocks are green, rewritten blocks are yellow and deleted blocks are red, each rendered in place.
 • Before view: a rewritten block shows its old version on demand, so a replaced image or reworded paragraph can be compared. Changed alt text and link URLs, which the rendering hides, are listed under the block.
 • Mermaid diagrams, loaded only on pages that contain one.
 • Relative links and images resolve against the pull request's head commit.
