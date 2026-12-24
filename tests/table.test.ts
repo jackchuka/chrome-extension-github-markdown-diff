@@ -313,7 +313,7 @@ describe("removed blocks", () => {
     expect(visible(table)).toHaveLength(0);
   });
 
-  it("hides the rest of an old block whose first line sits beside an added one", async () => {
+  it("keeps blocks apart that the split layout puts side by side but have nothing in common", async () => {
     serve({ [BASE]: "Kept\n\n```\none\ntwo\n```\n\nLast", [COMMIT]: "Kept\n\nNew\n\nLast" });
     const path = uniquePath();
     const hunk: Row[] = [
@@ -335,10 +335,12 @@ describe("removed blocks", () => {
     const blocks = await render(table, path);
     expect(blocks.map((block) => block.dataset.mdrChanged)).toEqual([
       undefined,
-      "modified",
+      "removed",
+      "added",
       undefined,
     ]);
-    expect(blocks[1]!.querySelector(".mdr-previous pre")?.textContent).toBe("one\ntwo\n");
+    expect(blocks[1]!.querySelector("pre")?.textContent).toBe("one\ntwo\n");
+    expect(blocks[2]!.querySelector(".mdr-prev")).toBeNull();
     expect(visible(table)).toHaveLength(0);
   });
 

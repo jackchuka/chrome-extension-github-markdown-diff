@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hiddenChanges, wordDiff } from "@/lib/render/hidden-changes";
+import { hiddenChanges } from "@/lib/render/hidden-changes";
 
 describe("hiddenChanges", () => {
   it("finds changed alt text and link URLs", () => {
@@ -15,20 +15,5 @@ describe("hiddenChanges", () => {
 
   it("ignores elements added or removed, which the rendering shows", () => {
     expect(hiddenChanges('<img alt="a">', '<img alt="b"><img alt="c">')).toEqual([]);
-  });
-});
-
-describe("wordDiff", () => {
-  it("marks only the words that differ", () => {
-    const { before, after } = wordDiff(
-      "a diff, while the code",
-      "a diff, and a button, while the code",
-    );
-    expect(before).toEqual([{ text: "a diff, while the code", changed: false }]);
-    expect(after).toEqual([
-      { text: "a diff, ", changed: false },
-      { text: "and a button, ", changed: true },
-      { text: "while the code", changed: false },
-    ]);
   });
 });
